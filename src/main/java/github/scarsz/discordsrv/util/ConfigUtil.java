@@ -38,6 +38,8 @@ import java.util.stream.Collectors;
 public class ConfigUtil {
 
     public static void migrate() {
+        archiveOldBackups();
+
         String configVersionRaw = DiscordSRV.config().getString("ConfigVersion");
         if (configVersionRaw.contains("/")) configVersionRaw = configVersionRaw.substring(0, configVersionRaw.indexOf("/"));
         if (configVersionRaw.contains("${version}") || configVersionRaw.contains("${project.version}")) configVersionRaw = "0.0.0";
@@ -80,9 +82,41 @@ public class ConfigUtil {
         }
     }
 
+    /**
+     * The folder old config files are moved to during migration, so they don't clutter the plugin folder.
+     */
+    private static File archiveFolder() {
+        File folder = new File(DiscordSRV.getPlugin().getDataFolder(), "config-archive");
+        if (!folder.isDirectory() && !folder.mkdirs()) {
+            DiscordSRV.warning("Failed to create config archive folder " + folder.getPath());
+        }
+        return folder;
+    }
+
+    /**
+     * Moves leftover "*.yml-build.*.old" files from earlier migrations into the config archive folder.
+     */
+    private static void archiveOldBackups() {
+        File[] leftovers = DiscordSRV.getPlugin().getDataFolder().listFiles((dir, name) ->
+                name.contains(".yml-build.") && name.matches(".*\\.old(-\\d+)?"));
+        if (leftovers == null || leftovers.length == 0) return;
+
+        File archive = archiveFolder();
+        for (File file : leftovers) {
+            File target = new File(archive, file.getName());
+            if (target.exists()) target = new File(archive, file.getName() + "-" + System.currentTimeMillis());
+            try {
+                FileUtils.moveFile(file, target);
+            } catch (IOException e) {
+                DiscordSRV.warning("Failed to move " + file.getName() + " to the config archive: " + e.getMessage());
+            }
+        }
+        DiscordSRV.info("Moved " + leftovers.length + " old config file(s) to " + archive.getName() + "/");
+    }
+
     private static void migrate(String fromFileName, File to, Provider provider) throws IOException, ParseException {
-        File from = new File(DiscordSRV.getPlugin().getDataFolder(), fromFileName);
-        if (from.exists()) from = new File(DiscordSRV.getPlugin().getDataFolder(), fromFileName + "-" + System.currentTimeMillis());
+        File from = new File(archiveFolder(), fromFileName);
+        if (from.exists()) from = new File(archiveFolder(), fromFileName + "-" + System.currentTimeMillis());
         FileUtils.moveFile(to, from);
         provider.saveDefaults();
 
