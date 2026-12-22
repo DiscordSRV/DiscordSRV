@@ -258,7 +258,7 @@ public class GroupSynchronizationManager extends ListenerAdapter implements List
                 }
                 if (DiscordUtil.isTransientRestFailure(e)) {
                     // skip this resync entirely, the next one will try again
-                    DiscordSRV.warning("Group synchronization (#" + id + ") for " + player.getName() + " skipped, couldn't retrieve their Discord member (" + e.getMessage() + ")");
+                    DiscordSRV.warning("Group synchronization (#" + id + ") for " + getPlayerIdentifier(player) + " skipped, couldn't retrieve their Discord member (" + e.getMessage() + ")");
                     DiscordSRV.debug(Debug.GROUP_SYNC, ExceptionUtils.getStackTrace(e));
                     return;
                 }
