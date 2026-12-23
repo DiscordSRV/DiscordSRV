@@ -305,10 +305,10 @@ public class AlertListener implements Listener, EventListener {
     }
 
     private void runAlertsForEvent(Object event) {
-        boolean command = event instanceof PlayerCommandPreprocessEvent || event instanceof ServerCommandEvent;
+        boolean isCommand = event instanceof PlayerCommandPreprocessEvent || event instanceof ServerCommandEvent;
 
         String eventClassName = getEventClassName(event);
-        boolean active = (command && anyCommandTrigger)
+        boolean active = (isCommand && anyCommandTrigger)
                 || activeTriggers.contains(eventClassName.toLowerCase(Locale.ROOT))
                 || activeTriggers.contains(getEventName(event).toLowerCase(Locale.ROOT));
         if (!active) {
@@ -336,9 +336,16 @@ public class AlertListener implements Listener, EventListener {
             return;
         }
 
+        String eventName = getEventName(event);
+        String command = getCommand(event);
+        String commandBase = getCommandBase(command);
+
         for (int i = 0; i < alerts.size(); i++) {
             Dynamic alert = alerts.get(i);
             Set<String> triggers = getTriggers(alert);
+            triggers.removeIf(trigger -> !matchesTrigger(trigger, eventClassName, eventName, commandBase));
+            if (triggers.isEmpty()) continue;
+
             boolean async = true;
 
             Dynamic asyncDynamic = alert.get("Async");
@@ -358,11 +365,45 @@ public class AlertListener implements Listener, EventListener {
 
             if (async) {
                 int alertIndex = i;
-                SchedulerUtil.runTaskAsynchronously(DiscordSRV.getPlugin(), () -> process(event, alert, triggers, alertIndex));
+                SchedulerUtil.runTaskAsynchronously(DiscordSRV.getPlugin(), () -> process(event, eventName, command, alert, triggers, alertIndex));
             } else {
-                process(event, alert, triggers, i);
+                process(event, eventName, command, alert, triggers, i);
             }
         }
+    }
+
+    /**
+     * @param commandBase the lowercase name of the command that was run, or null if the event isn't for a command
+     */
+    static boolean matchesTrigger(String trigger, String eventClassName, String eventName, String commandBase) {
+        if (trigger == null) return false;
+        if (trigger.startsWith("/")) return trigger.substring(1).equals(commandBase);
+        return eventClassName.equals(trigger) || eventName.equalsIgnoreCase(trigger);
+    }
+
+    /**
+     * @return the command with no leading slash or "plugin:" prefix, or null if the event isn't for a command
+     */
+    private String getCommand(Object event) {
+        if (event instanceof PlayerCommandPreprocessEvent) {
+            return stripCommandNamespace(StringUtils.substring(((PlayerCommandPreprocessEvent) event).getMessage(), 1));
+        } else if (event instanceof ServerCommandEvent) {
+            return stripCommandNamespace(((ServerCommandEvent) event).getCommand());
+        }
+        return null;
+    }
+
+    /**
+     * Transforms "discordsrv:discord help" to just "discord help" for example
+     */
+    static String stripCommandNamespace(String command) {
+        String[] split = command.split(" ", 2);
+        String commandBase = split[0].substring(split[0].lastIndexOf(":") + 1);
+        return commandBase + (split.length == 2 ? " " + split[1] : "");
+    }
+
+    static String getCommandBase(String command) {
+        return StringUtils.isNotBlank(command) ? command.toLowerCase(Locale.ROOT).split("\\s+", 2)[0] : null;
     }
 
     private Set<String> getTriggers(Dynamic alert) {
@@ -407,7 +448,10 @@ public class AlertListener implements Listener, EventListener {
         return event instanceof Event ? ((Event) event).getEventName() : event.getClass().getSimpleName();
     }
 
-    private void process(Object event, Dynamic alert, Set<String> triggers, int alertIndex) {
+    /**
+     * @param triggers the triggers of the alert that match the event
+     */
+    private void process(Object event, String eventName, String command, Dynamic alert, Set<String> triggers, int alertIndex) {
         Player player = event instanceof PlayerEvent ? ((PlayerEvent) event).getPlayer() : null;
         if (player == null) {
             // some things that do deal with players are not properly marked as a player event
@@ -423,39 +467,19 @@ public class AlertListener implements Listener, EventListener {
         }
 
         CommandSender sender = null;
-        String command = null;
-        List<String> args = new LinkedList<>();
-
         if (event instanceof PlayerCommandPreprocessEvent) {
             sender = player;
-            command = ((PlayerCommandPreprocessEvent) event).getMessage().substring(1);
         } else if (event instanceof ServerCommandEvent) {
             sender = ((ServerCommandEvent) event).getSender();
-            command = ((ServerCommandEvent) event).getCommand();
         }
+
+        List<String> args = new LinkedList<>();
         if (StringUtils.isNotBlank(command)) {
             String[] split = command.split(" ", 2);
-            String commandBase = split[0];
             if (split.length == 2) args.addAll(Arrays.asList(split[1].split(" ")));
-
-            // transform "discordsrv:discord" to just "discord" for example
-            if (commandBase.contains(":")) commandBase = commandBase.substring(commandBase.lastIndexOf(":") + 1);
-
-            command = commandBase + (split.length == 2 ? (" " + split[1]) : "");
         }
 
-        MessageFormat messageFormat = DiscordSRV.getPlugin().getMessageFromConfiguration("Alerts." + alertIndex);
-
-        String eventClassName = getEventClassName(event);
-        String eventName = getEventName(event);
         for (String trigger : triggers) {
-            if (trigger.startsWith("/")) {
-                if (StringUtils.isBlank(command) || !command.toLowerCase().split("\\s+|$", 2)[0].equals(trigger.substring(1))) continue;
-            } else {
-                // make sure the called event matches what this alert is supposed to trigger on
-                if (!eventClassName.equals(trigger) && !eventName.equalsIgnoreCase(trigger)) continue;
-            }
-
             // make sure alert should run even if event is cancelled
             if (event instanceof Cancellable && ((Cancellable) event).isCancelled()) {
                 Dynamic ignoreCancelledDynamic = alert.get("IgnoreCancelled");
@@ -506,6 +530,7 @@ public class AlertListener implements Listener, EventListener {
                 return;
             }
 
+            MessageFormat messageFormat = DiscordSRV.getPlugin().getMessageFromConfiguration("Alerts." + alertIndex);
             for (TextChannel textChannel : textChannels) {
                 // check alert conditions
                 boolean allConditionsMet = true;
@@ -544,7 +569,6 @@ public class AlertListener implements Listener, EventListener {
                 }
 
                 CommandSender finalSender = sender;
-                String finalCommand = command;
 
                 Player finalPlayer = player;
                 BiFunction<String, Boolean, String> translator = (content, needsEscape) -> {
@@ -557,7 +581,7 @@ public class AlertListener implements Listener, EventListener {
                     variables.put("discordsrv", DiscordSRV.getPlugin());
                     variables.put("player", finalPlayer);
                     variables.put("sender", finalSender);
-                    variables.put("command", finalCommand);
+                    variables.put("command", command);
                     variables.put("args", args);
                     variables.put("allArgs", String.join(" ", args));
                     variables.put("channel", textChannel);
