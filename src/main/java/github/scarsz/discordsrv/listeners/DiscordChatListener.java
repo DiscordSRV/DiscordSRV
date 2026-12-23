@@ -518,6 +518,25 @@ public class DiscordChatListener extends ListenerAdapter {
 
     private final boolean useFeedbackForwardingSender = PaperForwardingCommandSender.isSenderExists();
 
+    /**
+     * @param command the command, including arguments
+     * @param list the commands that are allowed, or the ones that are denied if {@code isBlacklist} is true
+     */
+    static boolean isConsoleCommandAllowed(String command, List<String> list, boolean isBlacklist) {
+        String label = command.trim().split("\\s+", 2)[0];
+        if (!isBlacklist) {
+            // must be listed as is: "plugin:command" can be a different command than "command"
+            return list.stream().anyMatch(label::equalsIgnoreCase);
+        }
+
+        // other ways to run a denied command have to be denied too, such as "minecraft:op" or "/op" for "op"
+        String withoutSlash = StringUtils.removeStart(label, "/");
+        String withoutNamespace = withoutSlash.substring(withoutSlash.lastIndexOf(':') + 1);
+        return list.stream().noneMatch(denied -> denied.equalsIgnoreCase(label)
+                || denied.equalsIgnoreCase(withoutSlash)
+                || denied.equalsIgnoreCase(withoutNamespace));
+    }
+
     private boolean processConsoleCommand(GuildMessageReceivedEvent event, String message) {
         if (!DiscordSRV.config().getBoolean("DiscordChatChannelConsoleCommandEnabled")) return false;
 
@@ -564,13 +583,10 @@ public class DiscordChatListener extends ListenerAdapter {
             commandIsAbleToBeUsed = true;
         } else {
             // Check the white/black list
-            String requestedCommand = command.split(" ")[0];
             boolean whitelistActsAsBlacklist = DiscordSRV.config().getBoolean("DiscordChatChannelConsoleCommandWhitelistActsAsBlacklist");
-
             List<String> commandsToCheck = DiscordSRV.config().getStringList("DiscordChatChannelConsoleCommandWhitelist");
-            boolean isListed = commandsToCheck.contains(requestedCommand);
 
-            commandIsAbleToBeUsed = isListed ^ whitelistActsAsBlacklist;
+            commandIsAbleToBeUsed = isConsoleCommandAllowed(command, commandsToCheck, whitelistActsAsBlacklist);
         }
 
         if (!commandIsAbleToBeUsed) {
