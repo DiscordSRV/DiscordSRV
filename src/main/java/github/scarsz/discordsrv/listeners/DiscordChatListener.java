@@ -650,7 +650,7 @@ public class DiscordChatListener extends ListenerAdapter {
             else
                 preferredSender = new CommandSenderDynamicProxy(Bukkit.getConsoleSender(), event).getProxy();
 
-            Bukkit.getServer().dispatchCommand(preferredSender, consoleEvent.getCommand());
+            CommandUtil.dispatchCommand(preferredSender, consoleEvent.getCommand());
         });
 
         DiscordSRV.api.callEvent(new DiscordConsoleCommandPostProcessEvent(event, consoleEvent.getCommand(), false));
