@@ -9,7 +9,7 @@ ConfigVersion: ${version}
 BotToken: "BOTTOKEN"
 
 # Kanalverbindungen vom Spiel zu Discord
-# Syntax: {"Kanalname im Spiel von Minecraft": "numerische Kanal-ID von Discord", "ein anderer Kanalname im Spiel von Minecraft": "eine andere numerische Kanal-ID von Discord"}
+# Syntax: Channels: {"Kanalname im Spiel von Minecraft": "numerische Kanal-ID von Discord", "ein anderer Kanalname im Spiel von Minecraft": "eine andere numerische Kanal-ID von Discord"}
 #
 # Alle Nachrichten von DiscordSRV werden an den ersten Kanal gesendet, es sei denn, für diesen Nachrichtentyp ist ein Kanal definiert:
 # Wenn du ein kompatibles Chat-Plugin verwendest, ist der Kanalname der Name dieses Plugins (für Chat-Nachrichten).
@@ -82,8 +82,8 @@ MinecraftMentionSound: true
 #
 # DisabledPluginHooks: Plugin-Hooks, die nicht verwendet werden (normalerweise nur der Name des Plugins).
 # VentureChatBungee: Aktiviert die BungeeCord-Funktionalität des VentureChat-Hooks (Nachrichten werden von jedem Server empfangen, mindestens 1 Spieler muss online sein).
-# EnablePresenceInformation: Aktivierte Präsenzinformationen, die für einige unserer PlaceholderAPI-Platzhalter erforderlich sind. Beachten Sie, dass hierfür die "Presence Intent" aus dem Discord-Entwicklerportal erforderlich ist
-# UseModernPaperChatEvent: Verwende das nur, wenn du ein Chat-Plugin hast, das SPEZIELL das „AsyncChatEvent” von Paper nutzt
+# EnablePresenceInformation: Aktiviert Präsenzinformationen, die für einige unserer PlaceholderAPI-Platzhalter erforderlich sind. Beachte, dass hierfür der "Presence Intent" im Discord-Entwicklerportal aktiviert sein muss
+# UseModernPaperChatEvent: Verwende das nur, wenn du ein Chat-Plugin hast, das SPEZIELL das "AsyncChatEvent" von Paper nutzt
 DisabledPluginHooks: []
 VentureChatBungee: false
 EnablePresenceInformation: false
@@ -92,12 +92,12 @@ UseModernPaperChatEvent: false
 # Spielinformationen
 # Legt den Benutzerstatus für den Bot fest
 # Kann ein einzelner, statischer Wert sein oder zwischen mehreren verschiedenen Optionen wechseln.
-# Sie können dem Status die Wörter "playing", "watching", "listening to", oder "competing" voranstellen, um die Art der Aktivität festzulegen.
-# Sie können Ihren eigenen benutzerdefinierten Status festlegen, indem Sie die Präfixe weglassen
+# Du kannst dem Status die Wörter "playing", "watching", "listening to", oder "competing" voranstellen, um die Art der Aktivität festzulegen.
+# Du kannst deinen eigenen benutzerdefinierten Status festlegen, indem du die Präfixe weglässt
 #    %online%: Anzahl der Online-Spieler
 #    PlaceholderAPI Platzhalter werden unterstützt
 #
-# DiscordGameStatus: Anzuzeigender Text. Kann ein einzelner Wert sein, z. B. „Minecraft“, oder mehrere Werte, z. B. „[„Minecraft“, „yourip.changeme.com“]“.
+# DiscordGameStatus: Anzuzeigender Text. Kann ein einzelner Wert sein, z. B. "Minecraft", oder mehrere Werte, z. B. ["Minecraft", "yourip.changeme.com"]
 # DiscordOnlineStatus: Anzuzeigender Aktivitätsstatus. Dies muss einer der folgenden Status sein: ONLINE, DND, IDLE oder INVISIBLE.
 # StatusUpdateRateInMinutes: Wie oft der Status geändert werden soll
 DiscordGameStatus: ["playing Minecraft"]
@@ -298,7 +298,7 @@ DiscordCannedResponses: {"!ip": "deineserveradresse.net", "!site": "http://deine
 # MinecraftDiscordAccountLinkedRoleNameToAddUserTo: der Name oder die ID einer Discord-Rolle, die dem Discord-Nutzer zugewiesen wird, wenn er Minecraft und Discord verbunden hat
 # MinecraftDiscordAccountLinkedAllowRelinkBySendingANewCode: Ermöglicht das Senden eines neuen Codes an den Bot, um die Verknüpfung zu lösen und mit dem neuen Code erneut zu verknüpfen
 # MinecraftDiscordAccountLinkedUsePM: Verknüpfung von Konten über PMs
-# MinecraftDiscordAccountLinkedMessageDeleteSeconds: Zeit (in Sekunden) vor dem Löschen der Nachricht bei der Verknüpfung in einem Textkanal. Setzen Sie den Wert auf 0, wenn Sie die Nachricht nicht löschen wollen.
+# MinecraftDiscordAccountLinkedMessageDeleteSeconds: Zeit (in Sekunden) vor dem Löschen der Nachricht bei der Verknüpfung in einem Textkanal. Setze den Wert auf 0, wenn du die Nachricht nicht löschen willst.
 #
 MinecraftDiscordAccountLinkedConsoleCommands: ["", "", ""]
 MinecraftDiscordAccountUnlinkedConsoleCommands: ["", "", ""]
@@ -329,7 +329,7 @@ ProxyUser: "USERNAME"
 ProxyPassword: "PASSWORD"
 
 # Debug-Informationen
-# Aktivieren Sie diese nur, wenn Sie versuchen, ein Problem zu finden
+# Aktiviere diese nur, wenn du versuchst, ein Problem zu finden
 #
 # Verfügbare Debug-Kategorien:
 # MINECRAFT_TO_DISCORD  - Nachrichten von Minecraft

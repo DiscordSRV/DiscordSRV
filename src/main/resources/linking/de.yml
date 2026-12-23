@@ -5,7 +5,7 @@ Require linked account to play:
   #
   # Die Priorität, die der Join-Listener haben soll
   # In der Reihenfolge von Anfang bis Ende sind die verfügbaren Werte LOWEST, LOW, NORMAL, HIGH, HIGHEST
-  # Möglicherweise müssen Sie dies auf eine spätere Priorität ändern, damit ein Ban-Plugin den Player kickt, bevor DiscordSRV sie ablehnt
+  # Möglicherweise musst du dies auf eine spätere Priorität ändern, damit ein Ban-Plugin den Player kickt, bevor DiscordSRV sie ablehnt
   Listener priority: LOWEST
   # Das Ereignis, dass das Link-Modul Anmeldungen abhören und nicht zulassen soll
   # Einige Whitelist-Plugins verwenden AsyncPlayerPreLoginEvent (gut), andere PlayerLoginEvent (nicht so gut).

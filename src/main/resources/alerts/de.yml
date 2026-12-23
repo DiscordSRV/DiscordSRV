@@ -11,19 +11,19 @@
 #
 # Du kannst folgende Platzhalter verwenden:
 #  {tps} - Server TPS
-#  {time} - formattierte Zeit
-#  {date} - formattiertes Datum
-#  {name} - Wenn die Benachichtigung ein Spielerereignis betrifft, der Name des Spielers
-#  {ping} - Wenn die Benachichtigung ein Spielerereignis betrifft, der Ping des Spielers
-#  {username} - Wenn die Benachichtigung ein Spielerereignis betrifft, der Benutzername des Spielers
-#  {displayname} - Wenn die Benachichtigung ein Spielerereignis betrifft, der angezeigte Name des Spielers
+#  {time} - formatierte Zeit
+#  {date} - formatiertes Datum
+#  {name} - Wenn die Benachrichtigung ein Spielerereignis betrifft, der Name des Spielers
+#  {ping} - Wenn die Benachrichtigung ein Spielerereignis betrifft, der Ping des Spielers
+#  {username} - Wenn die Benachrichtigung ein Spielerereignis betrifft, der Benutzername des Spielers
+#  {displayname} - Wenn die Benachrichtigung ein Spielerereignis betrifft, der angezeigte Name des Spielers
 #  {usernamenoescapes} - Wenn die Benachrichtigung ein Spielerereignis betrifft, der Benutzername des Spielers ohne Escape-Zeichen im Discord-Format (zur Verwendung in Inline-Code und Code-Block-Markdown).
-#  {displaynamenoescapes} - Wenn die Benachrichtigung ein Spielerereignis betrifft, wird der Anzeigename des Spielers ohne Escape-Zeichen im Discord-Format angezeigt (zur Verwendung in Inline-Code und Code-Block-Markdown).
-#  {world} - Wenn die Benachichtigung ein Spielerereignis betrifft, die Welt des Spielers
+#  {displaynamenoescapes} - Wenn die Benachrichtigung ein Spielerereignis betrifft, der Anzeigename des Spielers ohne Escape-Zeichen im Discord-Format (zur Verwendung in Inline-Code und Code-Block-Markdown).
+#  {world} - Wenn die Benachrichtigung ein Spielerereignis betrifft, die Welt des Spielers
 #  {embedavatarurl} - Wenn die Benachrichtigung ein Spielerereignis betrifft, die Avatar-URL für den Kopf des Spielers, andernfalls die Avatar-URL des Bots.
 #  {botavatarurl} - Die Avatar-URL des Bots
 #  {botname} - Der Name des Bots
-#  %placeholder% - alle PlaceholderAPi Platzhalter, es können nur Spieler-Platzhalter verwendet werden, wenn das Event ein Spieler-Event ist.
+#  %placeholder% - alle PlaceholderAPI-Platzhalter, es können nur Spieler-Platzhalter verwendet werden, wenn das Event ein Spieler-Event ist.
 #
 # Du kannst auch SpEL-Ausdrücke mit ${Ausdruck...} verwenden, wie zum Beispiel...
 #  - Die IP eines Spielers ermitteln: ${#player.address.address.hostAddress}
@@ -35,24 +35,24 @@
 #  - Überprüfen, ob es Tag ist in der Welt, in der sich der Spieler befindet: ${#player.world.time > 0 && #player.world.time < 13000}
 #  Du kannst die folgenden Platzhalter für Ausdrücke verwenden, wie oben gezeigt:
 #   #plugins.<plugin> - Die angegebene Plugin-Instanz, null, wenn sie nicht existiert
-#   #event - Das Ereignis, das den Alarm auslöst, wenn es sich bei diesem Alarm um einen Ereignisalarm handelt
+#   #event - Das Ereignis, das die Benachrichtigung auslöst, wenn es sich um eine Ereignis-Benachrichtigung handelt
 #   #server - Die Bukkit-API-Serverinstanz, entspricht Bukkit#getServer
 #   #discordsrv - die DiscordSRV-Plugin-Instanz
 #   #player - Der Spieler, für den das Ereignis bestimmt ist, wenn es sich um ein Spielerereignis oder einen Befehl handelt
-#   #sender - Der Absender des Befehls, wenn es sich um eine Befehlswarnung handelt.
-#   #command - Der vollständige Befehl ohne führenden Schrägstrich, wenn es sich um eine Befehlswarnung handelt
-#   #args - die Befehlsargumente, wenn es sich um eine Befehlswarnung handelt
-#   #allArgs - die Befehlsargumente als eine Zeichenfolge, wenn es sich um eine Befehlswarnung handelt
-#   #channel - Der Zielkanal für diese Warnmeldung
+#   #sender - Der Absender des Befehls, wenn es sich um eine Befehls-Benachrichtigung handelt.
+#   #command - Der vollständige Befehl ohne führenden Schrägstrich, wenn es sich um eine Befehls-Benachrichtigung handelt
+#   #args - die Befehlsargumente, wenn es sich um eine Befehls-Benachrichtigung handelt
+#   #allArgs - die Befehlsargumente als eine Zeichenfolge, wenn es sich um eine Befehls-Benachrichtigung handelt
+#   #channel - Der Zielkanal für diese Benachrichtigung
 #   #jda - Die JDA-Instanz von DiscordSRV, die zur Kommunikation mit Discord verwendet wird
 #
 # Syntax/defaults:
-#  - Trigger: <Event-Name or /command>
-#    Async: true # Optional, Standardwert ist „true“, du solltest dies fast nie ändern müssen.
+#  - Trigger: <Event-Name oder /Befehl>
+#    Async: true # Optional, Standardwert ist "true", du solltest dies fast nie ändern müssen.
 #    Conditions:
 #      - Eigenschaft == < > <= >= Wert etc
 #    Channel: <DiscordSRV-Kanalname>
-#    IgnoreCancelled: true # nur für Event-Benachichtigungen
+#    IgnoreCancelled: true # nur für Event-Benachrichtigungen
 #    Content: ""
 #    Webhook:
 #      Enabled: false
@@ -60,7 +60,7 @@
 #      Name: "{botname}"
 #    Embed:
 #      Enabled: true
-#      Color: "#00ff00" # akzeptiert einen Hexadezimal-Farbcode (z. B. „#ffffff“) oder eine RGB-Ganzzahl (z. B. 0)
+#      Color: "#00ff00" # akzeptiert einen Hexadezimal-Farbcode (z. B. "#ffffff") oder eine RGB-Ganzzahl (z. B. 0)
 #      Author:
 #        ImageUrl: "{embedavatarurl}"
 #        Name: "{username} hat ... getan"
@@ -70,15 +70,15 @@
 #        Text: ""
 #        Url: ""
 #      Description: ""
-#      Fields: [] # Das Format lautet „Titel;Wert;inline“ (z. B. „Wer ist beigetreten?;%displayname%;true“) oder „blank“, um ein leeres Feld hinzuzufügen.
+#      Fields: [] # Das Format lautet "Titel;Wert;inline" (z. B. "Wer ist beigetreten?;%displayname%;true") oder "blank", um ein leeres Feld hinzuzufügen.
 #      ImageUrl: ""
 #      Footer:
 #        Text: ""
 #        IconUrl: ""
-#      Timestamp: false # Auf „true“ setzen, um den Zeitpunkt zu verwenden, zu dem die Nachricht gesendet wurde, oder einen Epoch-Zeitstempel für einen bestimmten Zeitpunkt verwenden (https://www.epochconverter.com/)
+#      Timestamp: false # Auf "true" setzen, um den Zeitpunkt zu verwenden, zu dem die Nachricht gesendet wurde, oder einen Epoch-Zeitstempel für einen bestimmten Zeitpunkt verwenden (https://www.epochconverter.com/)
 #
 Alerts:
-  # Beispielkonfiguration zum Senden von Nachrichten an den DiscordSRV-Kanal „fish“, wenn ein Spieler erfolgreich einen Fisch gefangen hat
+  # Beispielkonfiguration zum Senden von Nachrichten an den DiscordSRV-Kanal "fish", wenn ein Spieler erfolgreich einen Fisch gefangen hat
   #- Trigger: org.bukkit.event.player.PlayerFishEvent
   #  Channel: fish
   #  Conditions:

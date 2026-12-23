@@ -49,7 +49,7 @@
 #                    z.B. 1081004946872352958
 # %message%:        Der Inhalt der Nachricht, auf die geantwortet wird
 #
-# HINWEIS: Der Platzhalter %reply% muss im Format vorhanden sein, wenn das DiscordToMinecraftMessageReplyFormat in Ihrer Nachricht angezeigt werden soll.
+# HINWEIS: Der Platzhalter %reply% muss im Format vorhanden sein, wenn das DiscordToMinecraftMessageReplyFormat in deiner Nachricht angezeigt werden soll.
 #
 DiscordToMinecraftChatMessageFormat: "[<aqua>Discord</aqua> | %toprolecolor%%toprolealias%<reset>] %name%%reply% » %message%"
 DiscordToMinecraftChatMessageFormatNoRole: "[<aqua>Discord</aqua>] %name%%reply% » %message%"
@@ -380,7 +380,7 @@ ChannelTopicUpdaterConsoleChannelTopicAtServerShutdownFormat: "Server ist offlin
 
 # /discord-Nachricht
 # Nachricht, die gesendet wird, wenn man "/discord" ausführt. Es ist empfohlen, hierbei die Kommandosyntax mit zu integrieren
-# Verwenden Sie {INVITE} als Platzhalter für den Einladungslink, den Benutzer benötigen, um dem Discord-Server beizutreten. Verwenden Sie den in config.yml konfigurierten DiscordInviteLink
+# Verwende {INVITE} als Platzhalter für den Einladungslink, den Benutzer benötigen, um dem Discord-Server beizutreten. Verwende den in config.yml konfigurierten DiscordInviteLink
 #
 DiscordCommandFormat: "&bBesuch uns im Discord unter {INVITE}&b. Für eine Befehlsliste nutze \"/discord ?\""
 
@@ -407,8 +407,8 @@ DiscordChatChannelServerShutdownMessage: ":octagonal_sign: **Server wurde herunt
 #                        Für @Mentions von Rollen "<@&ROLEID>", z.B. "<@&12345678901234567890>"
 #                        Für @Mentions vom Serverbesitzer (Discord) "%guildowner%"
 #                        Datum und Zeit der Meldung mit %date%
-#                        Sie können ServerWatchdogTimeout als Platzhalter verwenden, indem Sie %timeout% verwenden
-#                        Sie können den Platzhalter %timestamp% für die Verwendung im Zeitstempelformat von Discord verwenden
+#                        Du kannst ServerWatchdogTimeout als Platzhalter verwenden, indem du %timeout% verwendest
+#                        Du kannst den Platzhalter %timestamp% für die Verwendung im Zeitstempelformat von Discord verwenden
 #
 ServerWatchdogMessage: "<t:%timestamp%:R> %guildowner%, der Server hat in %timeout% Sekunden nicht geantwortet :fire::bangbang:"
 
