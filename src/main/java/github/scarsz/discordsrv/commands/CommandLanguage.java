@@ -24,6 +24,7 @@ import github.scarsz.configuralize.Language;
 import github.scarsz.configuralize.Provider;
 import github.scarsz.configuralize.Source;
 import github.scarsz.discordsrv.DiscordSRV;
+import github.scarsz.discordsrv.util.ConfigUtil;
 import github.scarsz.discordsrv.util.MessageUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
@@ -84,9 +85,7 @@ public class CommandLanguage {
         if (Arrays.stream(args).noneMatch(s -> s.equalsIgnoreCase("-confirm"))) {
             TextComponent message = Component.text("This will reset your DiscordSRV configuration files to be in ", NamedTextColor.DARK_AQUA)
                     .append(Component.text(targetLanguageName, NamedTextColor.WHITE))
-                    .append(Component.text(". Your old config files will be renamed to have ", NamedTextColor.DARK_AQUA))
-                    .append(Component.text(currentLanguageName + ".", NamedTextColor.WHITE))
-                    .append(Component.text(" on the beginning of the file name. "))
+                    .append(Component.text(". Your old config files will be moved to the " + ConfigUtil.ARCHIVE_FOLDER_NAME + " folder. ", NamedTextColor.DARK_AQUA))
                     .append(Component.text("[Confirm" + (sender instanceof Player ? "?" : " by running the command again, adding \" -confirm\" to the end") + "]")
                             .color(NamedTextColor.GREEN)
                             .clickEvent(ClickEvent.runCommand("/discord language " + targetLanguage.getCode() + " -confirm"))
@@ -98,8 +97,7 @@ public class CommandLanguage {
 
             for (Map.Entry<Source, Provider> entry : DiscordSRV.config().getSources().entrySet()) {
                 File source = entry.getKey().getFile();
-                File target = new File(source.getParentFile(), currentLanguageName + "." + source.getName());
-                FileUtils.moveFile(source, target);
+                ConfigUtil.archive(source, currentLanguageName + "." + source.getName());
 
                 entry.getValue().saveDefaults();
 
