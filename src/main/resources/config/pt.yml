@@ -69,6 +69,7 @@ ForcedLanguage: none
 ForceTLSv12: true
 NoopHostnameVerifier: false
 MaximumAttemptsForSystemDNSBeforeUsingFallbackDNS: 3
+ForceIPv4: true
 TimestampFormat: EEE, d. MMM yyyy HH:mm:ss z
 DateFormat: yyyy-MM-dd
 # https://docs.discordsrv.com/config/#Timezone
@@ -146,8 +147,35 @@ DiscordChatChannelBlockedIds: ["000000000000000000", "000000000000000000", "0000
 DiscordChatChannelBlockedRolesAsWhitelist: false
 DiscordChatChannelBlockedRolesIds: ["000000000000000000", "000000000000000000", "000000000000000000"]
 DiscordChatChannelRolesSelectionAsWhitelist: false
-DiscordChatChannelRolesSelection: ["Não me mostre!", "Função diversa"]
+DiscordChatChannelRolesSelection: ["Don't show me!", "Misc role"]
 DiscordChatChannelRoleAliases: {"Developer": "Dev"}
+
+# Informações do canal do console
+# O canal do console é o canal de texto que recebe mensagens que são então executadas como comandos do servidor
+# pelo console, além de receber o console do servidor transmitido linha por linha
+#
+# Você pode personalizar a mensagem, incluindo remover os horários das mensagens, no messages.yml
+#
+# DiscordConsoleChannelLogRefreshRateInSeconds: intervalo em segundos entre os envios de linhas do console
+# DiscordConsoleChannelUsageLog:
+#    %date%:  data atual
+#              exemplo: 2017-01-01
+#    Placeholders do PlaceholderAPI são suportados
+# DiscordConsoleChannelBlacklistActsAsWhitelist: se a lista de comandos blacklisted deve atuar como uma whitelist em vez de blacklist
+# DiscordConsoleChannelBlacklistedCommands: frases entre aspas que os usuários não devem poder enviar como comandos para o console
+# DiscordConsoleChannelFilters: filtros regex a serem aplicados às linhas do console enviadas para o Discord, se o resultado estiver vazio a mensagem não será enviada
+# DiscordConsoleChannelLevels: níveis a serem enviados para o canal do console via appender
+# DiscordConsoleChannelUseCodeBlocks: se o console deve ser envolvido em blocos de código e colorido
+# DiscordConsoleChannelBlockBots: se os bots devem ter permissão para enviar comandos no canal do console
+#
+DiscordConsoleChannelLogRefreshRateInSeconds: 5
+DiscordConsoleChannelUsageLog: "Console-%date%.log"
+DiscordConsoleChannelBlacklistActsAsWhitelist: false
+DiscordConsoleChannelBlacklistedCommands: ["?", "op", "deop", "execute"]
+DiscordConsoleChannelFilters: {".*(?i)async chat thread.*": "", ".*There are \\d+ (?:of a max of|out of maximum) \\d+ players online.*": ""}
+DiscordConsoleChannelLevels: [info, warn, error]
+DiscordConsoleChannelUseCodeBlocks: true
+DiscordConsoleChannelBlockBots: true
 
 # Comando de execução do canal de chat
 # Essas opções controlam a capacidade de dizer "!c kick Notch", ou qualquer que seja o prefixo para executar um comando,
@@ -192,7 +220,7 @@ DiscordChatChannelListCommandExpirationDeleteRequest: true
 # DiscordChatChannelDiscordFilters: filtros regex a serem aplicados às mensagens de chat enviadas para o Minecraft, se o resultado estiver vazio a mensagem não será enviada
 #
 DiscordChatChannelGameFilters: {}
-DiscordChatChannelDiscordFilters: {".*Jogadores online \\(.*": "", ".*\\*\\*Nenhum jogador online\\*\\*.*": ""}
+DiscordChatChannelDiscordFilters: {".*Online players \\(.*": "", ".*\\*\\*No online players\\*\\*.*": ""}
 
 # Configurações do atualizador de tópico do canal
 #
@@ -249,7 +277,7 @@ ChannelUpdater:
 # Se você não quiser nenhuma resposta pronta, defina isso como apenas {}
 # Placeholders do PlaceholderAPI são suportados para os valores
 #
-DiscordCannedResponses: {"!ip": "seuservidorip.mudeme.com", "!site": "http://seusiteurl.net"}
+DiscordCannedResponses: {"!ip": "yourserveripchange.me", "!site": "http://yoursiteurl.net"}
 
 # Vinculação de conta Minecraft para Discord
 # Estas são as opções referentes a como a vinculação de uma conta Minecraft a uma conta Discord funciona
@@ -272,7 +300,7 @@ DiscordCannedResponses: {"!ip": "seuservidorip.mudeme.com", "!site": "http://seu
 #
 MinecraftDiscordAccountLinkedConsoleCommands: ["", "", ""]
 MinecraftDiscordAccountUnlinkedConsoleCommands: ["", "", ""]
-MinecraftDiscordAccountLinkedRoleNameToAddUserTo: "Vinculado"
+MinecraftDiscordAccountLinkedRoleNameToAddUserTo: "Linked"
 MinecraftDiscordAccountLinkedAllowRelinkBySendingANewCode: false
 MinecraftDiscordAccountLinkedUsePM: true
 MinecraftDiscordAccountLinkedMessageDeleteSeconds: 0
