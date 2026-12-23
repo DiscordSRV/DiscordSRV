@@ -21,6 +21,7 @@
 package github.scarsz.discordsrv.util;
 
 import com.github.zafarkhaja.semver.Version;
+import github.scarsz.configuralize.Language;
 import github.scarsz.configuralize.ParseException;
 import github.scarsz.configuralize.Provider;
 import github.scarsz.configuralize.Source;
@@ -33,9 +34,16 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class ConfigUtil {
+
+    public static final String ARCHIVE_FOLDER_NAME = "config-archive";
+    private static final String CONFIG_FILE_REGEX = "(?:config|messages|voice|linking|synchronization|alerts)\\.yml";
+    private static final Pattern MIGRATION_BACKUP_PATTERN = Pattern.compile(CONFIG_FILE_REGEX + "-build\\..+\\.old(?:-\\d+)?");
+    private static final Pattern LANGUAGE_BACKUP_PATTERN = Pattern.compile("(?<language>.+)\\." + CONFIG_FILE_REGEX);
 
     public static void migrate() {
         archiveOldBackups();
@@ -75,7 +83,7 @@ public class ConfigUtil {
             migrate("linking.yml-build." + oldVersionName + ".old", DiscordSRV.getPlugin().getLinkingFile(), linkingProvider);
             migrate("synchronization.yml-build." + oldVersionName + ".old", DiscordSRV.getPlugin().getSynchronizationFile(), synchronizationProvider);
             migrate("alerts.yml-build." + oldVersionName + ".old", DiscordSRV.getPlugin().getAlertsFile(), alertsProvider);
-            DiscordSRV.info("Successfully migrated configuration files to version " + pluginVersionRaw);
+            DiscordSRV.info("Successfully migrated configuration files to version " + pluginVersionRaw + ", the old files were moved to " + ARCHIVE_FOLDER_NAME);
         } catch (Exception e) {
             DiscordSRV.error("Failed migrating configs: " + e.getMessage());
             DiscordSRV.debug(ExceptionUtils.getStackTrace(e));
@@ -83,41 +91,57 @@ public class ConfigUtil {
     }
 
     /**
-     * The folder old config files are moved to during migration, so they don't clutter the plugin folder.
+     * Moves a config file that is no longer in use to the config archive folder, so it doesn't clutter the plugin folder.
+     *
+     * @param file the file to move
+     * @param archivedName the name to give the file in the archive, a timestamp is appended if it is already taken
+     * @return the archived file
      */
-    private static File archiveFolder() {
-        File folder = new File(DiscordSRV.getPlugin().getDataFolder(), "config-archive");
-        if (!folder.isDirectory() && !folder.mkdirs()) {
-            DiscordSRV.warning("Failed to create config archive folder " + folder.getPath());
-        }
-        return folder;
+    public static File archive(File file, String archivedName) throws IOException {
+        return archive(file, new File(DiscordSRV.getPlugin().getDataFolder(), ARCHIVE_FOLDER_NAME), archivedName);
+    }
+
+    static File archive(File file, File archiveFolder, String archivedName) throws IOException {
+        FileUtils.forceMkdir(archiveFolder);
+        File target = new File(archiveFolder, archivedName);
+        if (target.exists()) target = new File(archiveFolder, archivedName + "-" + System.currentTimeMillis());
+        FileUtils.moveFile(file, target);
+        return target;
     }
 
     /**
-     * Moves leftover "*.yml-build.*.old" files from earlier migrations into the config archive folder.
+     * Archives backups that earlier versions left in the plugin folder.
      */
     private static void archiveOldBackups() {
-        File[] leftovers = DiscordSRV.getPlugin().getDataFolder().listFiles((dir, name) ->
-                name.contains(".yml-build.") && name.matches(".*\\.old(-\\d+)?"));
-        if (leftovers == null || leftovers.length == 0) return;
+        File[] backups = DiscordSRV.getPlugin().getDataFolder().listFiles(file -> file.isFile() && isBackup(file.getName()));
+        if (backups == null) return;
 
-        File archive = archiveFolder();
-        for (File file : leftovers) {
-            File target = new File(archive, file.getName());
-            if (target.exists()) target = new File(archive, file.getName() + "-" + System.currentTimeMillis());
+        int moved = 0;
+        for (File backup : backups) {
             try {
-                FileUtils.moveFile(file, target);
+                archive(backup, backup.getName());
+                moved++;
             } catch (IOException e) {
-                DiscordSRV.warning("Failed to move " + file.getName() + " to the config archive: " + e.getMessage());
+                DiscordSRV.warning("Failed to move " + backup.getName() + " to " + ARCHIVE_FOLDER_NAME + ": " + e.getMessage());
             }
         }
-        DiscordSRV.info("Moved " + leftovers.length + " old config file(s) to " + archive.getName() + "/");
+        if (moved > 0) DiscordSRV.info("Moved " + moved + " old config file" + (moved == 1 ? "" : "s") + " to " + ARCHIVE_FOLDER_NAME);
+    }
+
+    /**
+     * @return whether the file name is one given to backups by config migration (config.yml-build.1.30.0.old)
+     * or by the language command (English.config.yml)
+     */
+    static boolean isBackup(String fileName) {
+        if (MIGRATION_BACKUP_PATTERN.matcher(fileName).matches()) return true;
+
+        Matcher matcher = LANGUAGE_BACKUP_PATTERN.matcher(fileName);
+        return matcher.matches() && Arrays.stream(Language.values())
+                .anyMatch(language -> language.getName().equalsIgnoreCase(matcher.group("language")));
     }
 
     private static void migrate(String fromFileName, File to, Provider provider) throws IOException, ParseException {
-        File from = new File(archiveFolder(), fromFileName);
-        if (from.exists()) from = new File(archiveFolder(), fromFileName + "-" + System.currentTimeMillis());
-        FileUtils.moveFile(to, from);
+        File from = archive(to, fromFileName);
         provider.saveDefaults();
 
         List<String> oldConfigLines = Arrays.stream(FileUtils.readFileToString(from, StandardCharsets.UTF_8).split(System.lineSeparator() + "|\n")).collect(Collectors.toList());
