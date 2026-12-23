@@ -69,6 +69,17 @@ public class PlayerJoinLeaveListener implements Listener {
             return;
         }
 
+        // if enabled, set the player's discord nickname as their ign
+        if (DiscordSRV.config().getBoolean("NicknameSynchronizationEnabled")) {
+            // run in a second, so that other plugins have time to set the display name
+            SchedulerUtil.runTaskLaterAsynchronously(DiscordSRV.getPlugin(), () -> {
+                if (!player.isOnline()) return;
+                final String discordId = DiscordSRV.getPlugin().getAccountLinkManager().getDiscordId(player.getUniqueId());
+                if (discordId == null) return;
+                DiscordSRV.getPlugin().getNicknameUpdater().setNickname(DiscordUtil.getMemberById(discordId), player);
+            }, 20);
+        }
+
         MessageFormat messageFormat = event.getPlayer().hasPlayedBefore()
                 ? DiscordSRV.getPlugin().getMessageFromConfiguration("MinecraftPlayerJoinMessage")
                 : DiscordSRV.getPlugin().getMessageFromConfiguration("MinecraftPlayerFirstJoinMessage");
@@ -92,14 +103,6 @@ public class PlayerJoinLeaveListener implements Listener {
         String message = event.getJoinMessage();
         SchedulerUtil.runTaskLaterAsynchronously(DiscordSRV.getPlugin(), () ->
                 DiscordSRV.getPlugin().sendJoinMessage(event.getPlayer(), message), 20);
-
-        // if enabled, set the player's discord nickname as their ign
-        if (DiscordSRV.config().getBoolean("NicknameSynchronizationEnabled")) {
-            SchedulerUtil.runTaskAsynchronously(DiscordSRV.getPlugin(), () -> {
-                final String discordId = DiscordSRV.getPlugin().getAccountLinkManager().getDiscordId(player.getUniqueId());
-                DiscordSRV.getPlugin().getNicknameUpdater().setNickname(DiscordUtil.getMemberById(discordId), player);
-            });
-        }
     }
 
     @EventHandler(priority = EventPriority.LOW) //priority needs to be different to MONITOR to avoid problems with permissions check when PEX is used, it needs to be < NORMAL so that it executes before VanishNoPacket's player leave listener and is able to see whether the player is vanished
