@@ -232,7 +232,6 @@ public class DiscordChatListener extends ListenerAdapter {
 
         Component reserialized = MessageUtil.reserializeToMinecraftBasedOnConfig(message);
         message = shouldStripColors ? PlainTextComponentSerializer.plainText().serialize(reserialized) : MessageUtil.toPlain(reserialized, isLegacy);
-        if (!isLegacy && shouldStripColors) message = MessageUtil.escapeMiniTokens(message);
         message = DiscordUtil.convertMentionsToNames(message);
 
         if (StringUtils.isBlank(message)) {
@@ -258,7 +257,9 @@ public class DiscordChatListener extends ListenerAdapter {
         }
         String finalMessage = message;
 
-        Component component = applyFormattingAndConvertToComponent(formatMessage, finalMessage, event, selectedRoles, topRole, emojiBehavior, hideEmoji);
+        // never parse formatting from users that aren't allowed to use it
+        Component messageComponent = shouldStripColors ? MessageUtil.plainTextToComponent(finalMessage) : MessageUtil.toComponent(finalMessage);
+        Component component = applyFormattingAndConvertToComponent(formatMessage, messageComponent, event, selectedRoles, topRole, emojiBehavior, hideEmoji);
 
         DiscordGuildMessagePostProcessEvent postEvent = DiscordSRV.api.callEvent(new DiscordGuildMessagePostProcessEvent(event, preEvent.isCancelled(), component));
         if (postEvent.isCancelled()) {
@@ -298,23 +299,23 @@ public class DiscordChatListener extends ListenerAdapter {
         String destinationGameChannelNameForTextChannel = DiscordSRV.getPlugin().getDestinationGameChannelNameForTextChannel(event.getChannel());
         String format = MessageFormatResolver.getMessageFormat(selectedRoles, destinationGameChannelNameForTextChannel);
 
-        Component component = applyFormattingAndConvertToComponent(format, url, event, selectedRoles, topRole, "show", false);
+        Component component = applyFormattingAndConvertToComponent(format, MessageUtil.plainTextToComponent(url), event, selectedRoles, topRole, "show", false);
 
         DiscordGuildMessagePostProcessEvent postEvent = DiscordSRV.api.callEvent(new DiscordGuildMessagePostProcessEvent(event, preEvent.isCancelled(), component));
         if (postEvent.isCancelled()) {
             DiscordSRV.debug(Debug.DISCORD_TO_MINECRAFT, "DiscordGuildMessagePostProcessEvent was cancelled, attachment send aborted");
             return true;
         }
-        DiscordSRV.getPlugin().broadcastMessageToMinecraftServer(DiscordSRV.getPlugin().getDestinationGameChannelNameForTextChannel(event.getChannel()), component, event.getAuthor());
+        DiscordSRV.getPlugin().broadcastMessageToMinecraftServer(DiscordSRV.getPlugin().getDestinationGameChannelNameForTextChannel(event.getChannel()), postEvent.getMinecraftMessage(), event.getAuthor());
         return false;
     }
 
-    private String getTopRoleAlias(Role role) {
+    static String getTopRoleAlias(Role role, Map<String, String> aliases, Function<String, String> escape) {
         if (role == null) return "";
         String name = role.getName();
-        return DiscordSRV.getPlugin().getRoleAliases().getOrDefault(role.getId(),
-                DiscordSRV.getPlugin().getRoleAliases().getOrDefault(name.toLowerCase(), name)
-        );
+        // aliases come from the config and may contain formatting, the role's name may not
+        String alias = aliases.getOrDefault(role.getId(), aliases.get(name.toLowerCase()));
+        return alias != null ? alias : escape.apply(name);
     }
 
     private String applyFormattingAndKeepLegacy(
@@ -332,7 +333,7 @@ public class DiscordChatListener extends ListenerAdapter {
     private static final Pattern MESSAGE_MATTER = Pattern.compile("%message%");
     private Component applyFormattingAndConvertToComponent(
             String format,
-            String message,
+            Component messageComponent,
             GuildMessageReceivedEvent event,
             List<Role> selectedRoles,
             Role topRole,
@@ -343,8 +344,10 @@ public class DiscordChatListener extends ListenerAdapter {
         format = applyFormatting(format, event, selectedRoles, emojiBehavior, hideEmoji);
 
         TextColor topRoleColor = TextColor.color(topRole != null ? topRole.getColorRaw() : DiscordUtil.DISCORD_DEFAULT_COLOR_RGB);
-        Component messageComponent = MessageUtil.toComponent(message);
+        return convertFormatToComponent(format, originalFormatIsLegacy, topRoleColor, messageComponent);
+    }
 
+    static Component convertFormatToComponent(String format, boolean originalFormatIsLegacy, TextColor topRoleColor, Component messageComponent) {
         Component component;
         if (originalFormatIsLegacy) {
             format = format.replace("%toprolecolor%", LegacyComponentSerializer.SECTION_CHAR + topRoleColor.asHexString());
@@ -352,7 +355,7 @@ public class DiscordChatListener extends ListenerAdapter {
                     .replaceText(
                             TextReplacementConfig.builder()
                                     .match(MESSAGE_MATTER)
-                                    .replacement(builder -> MessageUtil.toComponent(message))
+                                    .replacement(messageComponent)
                                     .build()
                     );
         } else {
@@ -396,51 +399,58 @@ public class DiscordChatListener extends ListenerAdapter {
     }
 
     private String replacePlaceholders(String input, GuildMessageReceivedEvent event, List<Role> selectedRoles) {
-        Function<String, String> escape = MessageUtil.isLegacy(input)
-                ? str -> str
-                : str -> str.replaceAll("([<>])", "\\\\$1");
+        boolean isLegacy = MessageUtil.isLegacy(input);
+        Function<String, String> escape = placeholderEscaper(isLegacy);
 
         OfflinePlayer authorPlayer = null;
         UUID authorLinkedUuid = DiscordSRV.getPlugin().getAccountLinkManager().getUuid(event.getAuthor().getId());
         if (authorLinkedUuid != null) authorPlayer = Bukkit.getOfflinePlayer(authorLinkedUuid);
         input = PlaceholderUtil.replacePlaceholders(input, authorPlayer);
 
-        return input.replace("%channelname%", event.getChannel().getName())
+        return input.replace("%channelname%", escape.apply(event.getChannel().getName()))
                 .replace("%name%", escape.apply(MessageUtil.strip(event.getMember() != null ? event.getMember().getEffectiveName() : event.getAuthor().getName())))
                 .replace("%username%", escape.apply(MessageUtil.strip(event.getAuthor().getName())))
                 .replace("%userid%", event.getAuthor().getId())
                 .replace("%toprole%", escape.apply(DiscordUtil.getRoleName(!selectedRoles.isEmpty() ? selectedRoles.get(0) : null)))
                 .replace("%toproleinitial%", !selectedRoles.isEmpty() ? escape.apply(DiscordUtil.getRoleName(selectedRoles.get(0)).substring(0, 1)) : "")
-                .replace("%toprolealias%", getTopRoleAlias(!selectedRoles.isEmpty() ? selectedRoles.get(0) : null))
+                .replace("%toprolealias%", getTopRoleAlias(!selectedRoles.isEmpty() ? selectedRoles.get(0) : null, DiscordSRV.getPlugin().getRoleAliases(), escape))
                 .replace("%allroles%", escape.apply(DiscordUtil.getFormattedRoles(selectedRoles)))
-                .replace("%reply%", replaceReplyPlaceholders(LangUtil.Message.CHAT_TO_MINECRAFT_REPLY.toString(), event.getMessage().getReferencedMessage()))
+                .replace("%reply%", replaceReplyPlaceholders(LangUtil.Message.CHAT_TO_MINECRAFT_REPLY.toString(), event.getMessage().getReferencedMessage(), isLegacy))
                 .replace("\\~", "~") // get rid of escaped characters, since Minecraft doesn't use markdown
                 .replace("\\*", "*") // get rid of escaped characters, since Minecraft doesn't use markdown
                 .replace("\\_", "_"); // get rid of escaped characters, since Minecraft doesn't use markdown
     }
 
-    private String replaceReplyPlaceholders(String format, Message repliedMessage) {
+    /**
+     * Escaping for untrusted values that get placed into a format, which is parsed as MiniMessage unless it is legacy.
+     */
+    static Function<String, String> placeholderEscaper(boolean isLegacy) {
+        return isLegacy ? str -> str : MessageUtil::escapeMiniTokens;
+    }
+
+    /**
+     * @param isLegacy if the format the reply is placed into is legacy, regardless of the reply format itself
+     */
+    private String replaceReplyPlaceholders(String format, Message repliedMessage, boolean isLegacy) {
         if (repliedMessage == null) {
             return "";
         }
 
-        boolean isLegacy = MessageUtil.isLegacy(format);
-        String message = repliedMessage.getContentRaw();
-
-        Component reserialized = MessageUtil.reserializeToMinecraftBasedOnConfig(message);
-        message = MessageUtil.toPlain(reserialized, isLegacy);
-        if (!isLegacy) message = MessageUtil.escapeMiniTokens(message);
-
-        Function<String, String> escape = isLegacy
-                ? str -> str
-                : str -> str.replaceAll("([<>])", "\\\\$1");
-
+        Component reserialized = MessageUtil.reserializeToMinecraftBasedOnConfig(repliedMessage.getContentRaw());
         final String repliedUserName = repliedMessage.getMember() != null ? repliedMessage.getMember().getEffectiveName() : repliedMessage.getAuthor().getName();
 
-        return format.replace("%name%", escape.apply(MessageUtil.strip(repliedUserName)))
-                .replace("%username%", escape.apply(MessageUtil.strip(repliedMessage.getAuthor().getName())))
-                .replace("%userid%", repliedMessage.getAuthor().getId())
-                .replace("%message%", message);
+        return replaceReplyPlaceholders(format, isLegacy, repliedUserName, repliedMessage.getAuthor().getName(), repliedMessage.getAuthor().getId(), reserialized);
+    }
+
+    static String replaceReplyPlaceholders(String format, boolean isLegacy, String name, String username, String userId, Component message) {
+        Function<String, String> escape = placeholderEscaper(isLegacy);
+        // plain text, since MiniMessage#serialize already escapes and escaping twice makes tags active again
+        String messageContent = isLegacy ? MessageUtil.toLegacy(message) : escape.apply(PlainTextComponentSerializer.plainText().serialize(message));
+
+        return format.replace("%name%", escape.apply(MessageUtil.strip(name)))
+                .replace("%username%", escape.apply(MessageUtil.strip(username)))
+                .replace("%userid%", userId)
+                .replace("%message%", messageContent);
     }
 
     private boolean processPlayerListCommand(GuildMessageReceivedEvent event, String message) {

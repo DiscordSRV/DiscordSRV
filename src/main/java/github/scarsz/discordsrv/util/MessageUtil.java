@@ -170,15 +170,27 @@ public class MessageUtil {
         if (useLegacy) {
             return LEGACY_SERIALIZER.deserialize(message);
         } else {
-            Component component = MiniMessage.miniMessage().deserialize(message);
-            component = component.replaceText(
-                    TextReplacementConfig.builder()
-                            .match(DEFAULT_URL_PATTERN)
-                            .replacement((url) -> (url).clickEvent(ClickEvent.openUrl(url.content())))
-                            .build()
-            );
-            return component;
+            return linkUrls(MiniMessage.miniMessage().deserialize(message));
         }
+    }
+
+    /**
+     * Converts untrusted plain text to a {@link Component} without parsing any formatting, only making URLs clickable.
+     *
+     * @param plainText the text to convert
+     * @return a {@link Component} with exactly the given text
+     */
+    public static Component plainTextToComponent(String plainText) {
+        return linkUrls(Component.text(plainText));
+    }
+
+    private static Component linkUrls(Component component) {
+        return component.replaceText(
+                TextReplacementConfig.builder()
+                        .match(DEFAULT_URL_PATTERN)
+                        .replacement((url) -> (url).clickEvent(ClickEvent.openUrl(url.content())))
+                        .build()
+        );
     }
 
     /**
@@ -254,43 +266,17 @@ public class MessageUtil {
     }
 
     /**
-     * Escapes MiniMessage tokens, for input sanitization.
-     * Useful when sending messages to Discord.
+     * Escapes MiniMessage tokens, for input sanitization. The result deserializes back to exactly the input as plain text.
+     * <p>
+     * This escapes every backslash and every tag opening character, instead of trying to recognize tags:
+     * a backslash left as is would escape the backslash added here, making the tag active again.
+     * Escape a value only once, and prefer {@link #plainTextToComponent(String)} if a {@link Component} can be used instead.
      *
      * @param plainMessage the input message
      * @return the message with mini tokens escaped
      */
     public static String escapeMiniTokens(String plainMessage) {
-        final StringBuilder sb = new StringBuilder();
-        final Matcher matcher = MINIMESSAGE_PATTERN.matcher(plainMessage);
-        int lastEnd = 0;
-        while (matcher.find()) {
-            final int startIndex = matcher.start();
-            final int endIndex = matcher.end();
-
-            if (startIndex > lastEnd) {
-                sb.append(plainMessage, lastEnd, startIndex);
-            }
-            lastEnd = endIndex;
-
-            final String start = matcher.group("start");
-            String token = matcher.group("token");
-            final String inner = matcher.group("inner");
-            final String end = matcher.group("end");
-
-            // also escape inner
-            if (inner != null) {
-                token = token.replace(inner, escapeMiniTokens(inner));
-            }
-
-            sb.append("\\").append(start).append(token).append(end);
-        }
-
-        if (plainMessage.length() > lastEnd) {
-            sb.append(plainMessage.substring(lastEnd));
-        }
-
-        return sb.toString();
+        return plainMessage.replace("\\", "\\\\").replace("<", "\\<");
     }
 
     /**

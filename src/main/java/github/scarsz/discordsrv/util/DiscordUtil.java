@@ -31,6 +31,7 @@ import net.dv8tion.jda.api.entities.*;
 import net.dv8tion.jda.api.events.guild.member.update.GuildMemberUpdateNicknameEvent;
 import net.dv8tion.jda.api.events.role.update.RoleUpdateNameEvent;
 import net.dv8tion.jda.api.events.user.update.UserUpdateNameEvent;
+import net.dv8tion.jda.api.exceptions.ErrorResponseException;
 import net.dv8tion.jda.api.exceptions.PermissionException;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.requests.restaction.MessageAction;
@@ -40,6 +41,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.ApiStatus;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
@@ -505,23 +507,31 @@ public class DiscordUtil {
      * @param topic The new topic to be set
      */
     public static void setTextChannelTopic(TextChannel channel, String topic) {
+        setTextChannelTopic(channel, topic, throwable -> {
+            if (throwable instanceof PermissionException) {
+                PermissionException permissionException = (PermissionException) throwable;
+                if (permissionException.getPermission() != Permission.UNKNOWN) {
+                    DiscordSRV.warning("Could not set topic of channel #" + channel + " because the bot does not have the \"" + permissionException.getPermission().getName() + "\" permission");
+                }
+            } else {
+                DiscordSRV.warning("Could not set topic of channel #" + channel + " because \"" + throwable.getMessage() + "\"");
+            }
+        });
+    }
+
+    /**
+     * Set the topic message of the given channel
+     * @param channel The channel to set the topic of
+     * @param topic The new topic to be set
+     * @param failure A failure callback that will be called if the Request encounters an exception
+     */
+    public static void setTextChannelTopic(TextChannel channel, String topic, Consumer<? super Throwable> failure) {
         if (channel == null) {
             DiscordSRV.debug("Attempted to set status of null channel");
             return;
         }
 
-        try {
-            channel.getManager().setTopic(topic).queue();
-        } catch (Exception e) {
-            if (e instanceof PermissionException) {
-                PermissionException pe = (PermissionException) e;
-                if (pe.getPermission() != Permission.UNKNOWN) {
-                    DiscordSRV.warning("Could not set topic of channel " + channel + " because the bot does not have the \"" + pe.getPermission().getName() + "\" permission");
-                }
-            } else {
-                DiscordSRV.warning("Could not set topic of channel " + channel + " because \"" + e.getMessage() + "\"");
-            }
-        }
+        channel.getManager().setTopic(topic).queue(null, failure);
     }
 
     /**
@@ -868,6 +878,22 @@ public class DiscordUtil {
         } catch (Exception ignored) {
             return null;
         }
+    }
+
+    /**
+     * Whether the given exception is a transient REST failure (timeout, I/O error or a Discord 5xx response)
+     * that is expected to go away by itself, so it's worth a short warning instead of a stacktrace
+     */
+    public static boolean isTransientRestFailure(Throwable throwable) {
+        Throwable cause = throwable;
+        for (int depth = 0; cause != null && depth < 10; depth++, cause = cause.getCause()) {
+            if (cause instanceof ErrorResponseException) {
+                ErrorResponseException e = (ErrorResponseException) cause;
+                if (e.getErrorCode() == -1 || e.isServerError()) return true;
+            }
+            if (cause instanceof IOException) return true;
+        }
+        return false;
     }
 
 }
