@@ -742,7 +742,8 @@ public class DiscordSRV extends JavaPlugin {
         String authPassword = config.getString("ProxyPassword");
 
         WebSocketFactory websocketFactory = new WebSocketFactory()
-                .setDualStackMode(DualStackMode.IPV4_ONLY);
+                // forced by default because of hosts with broken IPv6, but NAT64 networks need IPv6 to reach Discord
+                .setDualStackMode(config().getBooleanElse("ForceIPv4", true) ? DualStackMode.IPV4_ONLY : DualStackMode.BOTH);
 
         OkHttpClient.Builder httpClientBuilder = new OkHttpClient.Builder()
                 .dispatcher(dispatcher)
