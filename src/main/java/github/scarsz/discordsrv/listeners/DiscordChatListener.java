@@ -193,7 +193,7 @@ public class DiscordChatListener extends ListenerAdapter {
         // if there are stickers send them all as one message
         if (!event.getMessage().getStickers().isEmpty()) {
             for (MessageSticker sticker : event.getMessage().getStickers().subList(0, Math.min(event.getMessage().getStickers().size(), 3))) {
-                if (handleMessageAddons(event, preEvent, selectedRoles, topRole, sticker.getIconUrl())) return;
+                if (handleMessageAddons(event, preEvent, selectedRoles, topRole, getStickerUrl(sticker))) return;
             }
         }
 
@@ -283,6 +283,17 @@ public class DiscordChatListener extends ListenerAdapter {
                 postEvent.getMinecraftMessage(),
                 event.getAuthor()
         );
+    }
+
+    static String getStickerUrl(MessageSticker sticker) {
+        switch (sticker.getFormatType()) {
+            case UNKNOWN: // JDA doesn't know about GIF stickers, which aren't available from the regular CDN url
+                return "https://media.discordapp.net/stickers/" + sticker.getId() + ".gif";
+            case APNG: // served as .png, JDA uses .apng which doesn't exist
+                return String.format(MessageSticker.ICON_URL, sticker.getId(), "png");
+            default:
+                return sticker.getIconUrl();
+        }
     }
 
     private boolean handleMessageAddons(GuildMessageReceivedEvent event, DiscordGuildMessagePreProcessEvent preEvent, List<Role> selectedRoles, Role topRole, String url) {
