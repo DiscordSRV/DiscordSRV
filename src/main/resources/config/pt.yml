@@ -92,7 +92,7 @@ UseModernPaperChatEvent: false
 # Informações do jogo
 # Define o status do usuário para o bot
 # Pode ser um valor único e estático, ou alternar entre várias opções diferentes
-# Você pode prefixar o status com "jogando", "assistindo", "ouvindo" ou "competindo" para definir o tipo de atividade
+# Você pode prefixar o status com "playing" (jogando), "watching" (assistindo), "listening to" (ouvindo) ou "competing" (competindo) para definir o tipo de atividade
 # Você pode definir seu próprio status personalizado não incluindo os prefixos
 #    %online%: número de jogadores online
 #    Placeholders do PlaceholderAPI são suportados
