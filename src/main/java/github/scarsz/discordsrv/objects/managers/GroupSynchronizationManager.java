@@ -705,6 +705,7 @@ public class GroupSynchronizationManager extends ListenerAdapter implements List
 
     private Permission permission = null;
     private boolean warnedAboutMissingVault = false;
+    private boolean warnedAboutMissingGroupSupport = false;
     public Permission getPermissions() {
         if (permission != null) {
             return permission;
@@ -716,7 +717,16 @@ public class GroupSynchronizationManager extends ListenerAdapter implements List
                     DiscordSRV.debug(Debug.GROUP_SYNC, "Can't access permissions: registration provider was null");
                     return null;
                 }
-                return permission = provider.getProvider();
+                Permission providerPermission = provider.getProvider();
+                if (!providerPermission.hasGroupSupport()) {
+                    // Vault's own fallback when there is no permissions plugin, not stored because one could still be registered
+                    if (!warnedAboutMissingGroupSupport && DiscordSRV.getPlugin().isGroupRoleSynchronizationEnabled(false)) {
+                        warnedAboutMissingGroupSupport = true;
+                        DiscordSRV.error("Group synchronization is not available: a permissions plugin with support for groups (for example LuckPerms) is required, but Vault is using \"" + providerPermission.getName() + "\"");
+                    }
+                    return null;
+                }
+                return permission = providerPermission;
             } catch (ClassNotFoundException e) {
                 if (!warnedAboutMissingVault && DiscordSRV.getPlugin().isGroupRoleSynchronizationEnabled(false)) {
                     DiscordSRV.error("Group synchronization failed: Vault classes couldn't be found (did it enable properly?). Vault is required for synchronization to work.");

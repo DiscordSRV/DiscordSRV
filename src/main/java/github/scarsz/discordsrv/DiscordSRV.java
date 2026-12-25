@@ -147,6 +147,7 @@ public class DiscordSRV extends JavaPlugin {
     public static final ApiManager api = new ApiManager();
     public static boolean isReady = false;
     public static boolean shuttingDown = false;
+    private final CountDownLatch disableLatch = new CountDownLatch(1);
     public static boolean updateChecked = false;
     public static boolean invalidBotToken = false;
     private static boolean offlineUuidAvatarUrlNagged = false;
@@ -309,6 +310,8 @@ public class DiscordSRV extends JavaPlugin {
                 : null;
     }
     public TextChannel getDestinationTextChannelForGameChannelName(String gameChannelName) {
+        if (jda == null) return null;
+
         Map.Entry<String, String> entry = channels.entrySet().stream().filter(e -> e.getKey().equals(gameChannelName)).findFirst().orElse(null);
         String value = entry != null ? entry.getValue() : null;
         if (!StringUtils.isBlank(value)) {
@@ -492,6 +495,14 @@ public class DiscordSRV extends JavaPlugin {
             getLogger().severe("DiscordSRV failed to load properly: " + e.getMessage() + ". See " + github.scarsz.discordsrv.util.DebugUtil.run("DiscordSRV") + " for more information. Can't figure it out? Go to https://discordsrv.com/discord for help");
         });
         initThread.start();
+    }
+
+    /**
+     * @param attempt the amount of connection attempts that failed before this one
+     * @return seconds to wait before trying to connect to Discord again: 15, 30, 60 and then every 2 minutes
+     */
+    static int getConnectionRetryDelay(int attempt) {
+        return Math.min(15 << Math.min(attempt, 3), 120);
     }
 
     public void disablePlugin() {
@@ -687,7 +698,8 @@ public class DiscordSRV extends JavaPlugin {
                                 DiscordSRV.error("DNS server " + dnsServer.getHostAddress() + " failed to resolve " + host + ": no results");
                             }
                         } catch (Exception e) {
-                            DiscordSRV.error("DNS server " + dnsServer.getHostAddress() + " failed to resolve " + host, e);
+                            DiscordSRV.error("DNS server " + dnsServer.getHostAddress() + " failed to resolve " + host + ": " + e.getMessage());
+                            DiscordSRV.debug(e);
                         }
 
                         // this dns server gave us an error so we move this dns server to the end of the
@@ -730,7 +742,8 @@ public class DiscordSRV extends JavaPlugin {
         String authPassword = config.getString("ProxyPassword");
 
         WebSocketFactory websocketFactory = new WebSocketFactory()
-                .setDualStackMode(DualStackMode.IPV4_ONLY);
+                // forced by default because of hosts with broken IPv6, but NAT64 networks need IPv6 to reach Discord
+                .setDualStackMode(config().getBooleanElse("ForceIPv4", true) ? DualStackMode.IPV4_ONLY : DualStackMode.BOTH);
 
         OkHttpClient.Builder httpClientBuilder = new OkHttpClient.Builder()
                 .dispatcher(dispatcher)
@@ -865,67 +878,96 @@ public class DiscordSRV extends JavaPlugin {
             return worker;
         }, null, true);
 
-        final ThreadFactory gatewayThreadFactory = new ThreadFactoryBuilder().setNameFormat("DiscordSRV - JDA Gateway").build();
-        final ScheduledExecutorService gatewayThreadPool = Executors.newSingleThreadScheduledExecutor(gatewayThreadFactory);
-
-        final ThreadFactory rateLimitThreadFactory = new ThreadFactoryBuilder().setNameFormat("DiscordSRV - JDA Rate Limit").build();
-        final ScheduledExecutorService rateLimitThreadPool = new ScheduledThreadPoolExecutor(5, rateLimitThreadFactory);
-
         // log in to discord
         if (config.getBooleanElse("EnablePresenceInformation", false)) {
             DiscordSRV.api.requireIntent(GatewayIntent.GUILD_PRESENCES);
             DiscordSRV.api.requireCacheFlag(CacheFlag.ACTIVITY);
             DiscordSRV.api.requireCacheFlag(CacheFlag.CLIENT_STATUS);
         }
-        try {
-            // see ApiManager for our default intents & cache flags
-            jda = JDABuilder.create(api.getIntents())
-                    // we disable anything that isn't enabled (everything is enabled by default)
-                    .disableCache(Arrays.stream(CacheFlag.values()).filter(cacheFlag -> !api.getCacheFlags().contains(cacheFlag)).collect(Collectors.toList()))
-                    .setMemberCachePolicy(MemberCachePolicy.ALL)
-                    .setCallbackPool(callbackThreadPool, false)
-                    .setGatewayPool(gatewayThreadPool, true)
-                    .setRateLimitPool(rateLimitThreadPool, true)
-                    .setWebsocketFactory(websocketFactory)
-                    .setHttpClient(httpClient)
-                    .setAutoReconnect(true)
-                    .setBulkDeleteSplittingEnabled(false)
-                    .setEnableShutdownHook(false)
-                    .setToken(token)
-                    .addEventListeners(new DiscordBanListener())
-                    .addEventListeners(new DiscordChatListener())
-                    .addEventListeners(new DiscordConsoleListener())
-                    .addEventListeners(new DiscordAccountLinkListener())
-                    .addEventListeners(new DiscordDisconnectListener())
-                    .addEventListeners(api)
-                    .addEventListeners(groupSynchronizationManager)
-                    .setContextEnabled(false)
-                    .build();
-            jda.awaitReady(); // let JDA be assigned as soon as we can, but wait until it's ready
+        for (int attempt = 0; ; attempt++) {
+            final ThreadFactory gatewayThreadFactory = new ThreadFactoryBuilder().setNameFormat("DiscordSRV - JDA Gateway").build();
+            final ScheduledExecutorService gatewayThreadPool = Executors.newSingleThreadScheduledExecutor(gatewayThreadFactory);
 
-            for (Guild guild : jda.getGuilds()) {
-                guild.retrieveOwner(true).queue();
-                guild.loadMembers()
-                        .onSuccess(members -> DiscordSRV.debug("Loaded " + members.size() + " members in guild " + guild))
-                        .onError(throwable -> DiscordSRV.error("Failed to retrieve members of guild " + guild, throwable))
-                        .get(); // block DiscordSRV startup until members are loaded
-            }
-        } catch (LoginException e) {
-            disablePlugin();
-            if (e.getMessage().toLowerCase().contains("the provided token is invalid")) {
-                invalidBotToken = true;
-                DiscordDisconnectListener.printDisconnectMessage(true, "The bot token is invalid");
-            } else {
-                DiscordDisconnectListener.printDisconnectMessage(true, e.getMessage());
-            }
-            return;
-        } catch (Exception e) {
-            if (e instanceof IllegalStateException && e.getMessage().equals("Was shutdown trying to await status")) {
-                // already logged by JDA
+            final ThreadFactory rateLimitThreadFactory = new ThreadFactoryBuilder().setNameFormat("DiscordSRV - JDA Rate Limit").build();
+            final ScheduledExecutorService rateLimitThreadPool = new ScheduledThreadPoolExecutor(5, rateLimitThreadFactory);
+
+            try {
+                // see ApiManager for our default intents & cache flags
+                jda = JDABuilder.create(api.getIntents())
+                        // we disable anything that isn't enabled (everything is enabled by default)
+                        .disableCache(Arrays.stream(CacheFlag.values()).filter(cacheFlag -> !api.getCacheFlags().contains(cacheFlag)).collect(Collectors.toList()))
+                        .setMemberCachePolicy(MemberCachePolicy.ALL)
+                        .setCallbackPool(callbackThreadPool, false)
+                        .setGatewayPool(gatewayThreadPool, true)
+                        .setRateLimitPool(rateLimitThreadPool, true)
+                        .setWebsocketFactory(websocketFactory)
+                        .setHttpClient(httpClient)
+                        .setAutoReconnect(true)
+                        .setBulkDeleteSplittingEnabled(false)
+                        .setEnableShutdownHook(false)
+                        .setToken(token)
+                        .addEventListeners(new DiscordBanListener())
+                        .addEventListeners(new DiscordChatListener())
+                        .addEventListeners(new DiscordConsoleListener())
+                        .addEventListeners(new DiscordAccountLinkListener())
+                        .addEventListeners(new DiscordDisconnectListener())
+                        .addEventListeners(api)
+                        .addEventListeners(groupSynchronizationManager)
+                        .setContextEnabled(false)
+                        .build();
+                if (disableLatch.getCount() == 0) {
+                    // disabled while logging in, onDisable might not have been able to shut this instance down
+                    JDA loggedIn = jda;
+                    if (loggedIn != null) loggedIn.shutdownNow();
+                    return;
+                }
+                jda.awaitReady(); // let JDA be assigned as soon as we can, but wait until it's ready
+
+                for (Guild guild : jda.getGuilds()) {
+                    guild.retrieveOwner(true).queue();
+                    guild.loadMembers()
+                            .onSuccess(members -> DiscordSRV.debug("Loaded " + members.size() + " members in guild " + guild))
+                            .onError(throwable -> DiscordSRV.error("Failed to retrieve members of guild " + guild, throwable))
+                            .get(); // block DiscordSRV startup until members are loaded
+                }
+            } catch (LoginException e) {
+                disablePlugin();
+                if (e.getMessage().toLowerCase().contains("the provided token is invalid")) {
+                    invalidBotToken = true;
+                    DiscordDisconnectListener.printDisconnectMessage(true, "The bot token is invalid");
+                } else {
+                    DiscordDisconnectListener.printDisconnectMessage(true, e.getMessage());
+                }
                 return;
+            } catch (Exception e) {
+                if (e instanceof IllegalStateException && e.getMessage().equals("Was shutdown trying to await status")) {
+                    // already logged by JDA
+                    return;
+                }
+                if (!DiscordUtil.isTransientRestFailure(e)) {
+                    DiscordSRV.error("An unknown error occurred building JDA...", e);
+                    return;
+                }
+
+                // JDA only reconnects by itself after it has logged in once, so the initial connection has to be retried here
+                if (jda != null) {
+                    jda.shutdownNow();
+                    jda = null;
+                }
+                gatewayThreadPool.shutdownNow();
+                rateLimitThreadPool.shutdownNow();
+
+                int delay = getConnectionRetryDelay(attempt);
+                DiscordSRV.warning("Could not connect to Discord (" + e.getMessage() + "), trying again in " + delay + " seconds");
+                DiscordSRV.debug(e);
+                try {
+                    if (disableLatch.await(delay, TimeUnit.SECONDS)) return;
+                } catch (InterruptedException ignored) {
+                    return;
+                }
+                continue;
             }
-            DiscordSRV.error("An unknown error occurred building JDA...", e);
-            return;
+            break;
         }
 
         // start presence updater thread
@@ -1393,6 +1435,7 @@ public class DiscordSRV extends JavaPlugin {
     @Override
     public void onDisable() {
         shuttingDown = true;
+        disableLatch.countDown();
 
         final long shutdownStartTime = System.currentTimeMillis();
 
@@ -1434,8 +1477,11 @@ public class DiscordSRV extends JavaPlugin {
                     );
                 }
 
-                for (ChannelUpdater.UpdaterChannel updaterChannel : getChannelUpdater().getUpdaterChannels()) {
-                    updaterChannel.updateToShutdownFormat();
+                // null if the plugin is disabled before it has connected to Discord
+                if (channelUpdater != null) {
+                    for (ChannelUpdater.UpdaterChannel updaterChannel : channelUpdater.getUpdaterChannels()) {
+                        updaterChannel.updateToShutdownFormat();
+                    }
                 }
 
                 // we're no longer ready

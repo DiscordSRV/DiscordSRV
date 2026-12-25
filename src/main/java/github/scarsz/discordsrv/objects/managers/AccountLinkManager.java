@@ -121,6 +121,16 @@ public interface AccountLinkManager extends Listener {
     String getDiscordIdBypassCache(UUID uuid);
 
     /**
+     * Same as {@link #getDiscordIdBypassCache(UUID)}, but fails if it isn't known whether the player is linked,
+     * instead of returning {@code null} as if they weren't.
+     *
+     * @throws IOException if the storage backend is unavailable
+     */
+    default String lookupDiscordId(UUID uuid) throws IOException {
+        return getDiscordIdBypassCache(uuid);
+    }
+
+    /**
      * <p>Not recommended, may lead to blocking requests to storage backends</p>
      * Requests the Minecraft player UUID for the given Discord user id bypassing any caches or main thread checks. Unsafe.
      *

@@ -193,7 +193,7 @@ public class DiscordChatListener extends ListenerAdapter {
         // if there are stickers send them all as one message
         if (!event.getMessage().getStickers().isEmpty()) {
             for (MessageSticker sticker : event.getMessage().getStickers().subList(0, Math.min(event.getMessage().getStickers().size(), 3))) {
-                if (handleMessageAddons(event, preEvent, selectedRoles, topRole, sticker.getIconUrl())) return;
+                if (handleMessageAddons(event, preEvent, selectedRoles, topRole, getStickerUrl(sticker))) return;
             }
         }
 
@@ -283,6 +283,17 @@ public class DiscordChatListener extends ListenerAdapter {
                 postEvent.getMinecraftMessage(),
                 event.getAuthor()
         );
+    }
+
+    static String getStickerUrl(MessageSticker sticker) {
+        switch (sticker.getFormatType()) {
+            case UNKNOWN: // JDA doesn't know about GIF stickers, which aren't available from the regular CDN url
+                return "https://media.discordapp.net/stickers/" + sticker.getId() + ".gif";
+            case APNG: // served as .png, JDA uses .apng which doesn't exist
+                return String.format(MessageSticker.ICON_URL, sticker.getId(), "png");
+            default:
+                return sticker.getIconUrl();
+        }
     }
 
     private boolean handleMessageAddons(GuildMessageReceivedEvent event, DiscordGuildMessagePreProcessEvent preEvent, List<Role> selectedRoles, Role topRole, String url) {
@@ -518,6 +529,25 @@ public class DiscordChatListener extends ListenerAdapter {
 
     private final boolean useFeedbackForwardingSender = PaperForwardingCommandSender.isSenderExists();
 
+    /**
+     * @param command the command, including arguments
+     * @param list the commands that are allowed, or the ones that are denied if {@code isBlacklist} is true
+     */
+    static boolean isConsoleCommandAllowed(String command, List<String> list, boolean isBlacklist) {
+        String label = command.trim().split("\\s+", 2)[0];
+        if (!isBlacklist) {
+            // must be listed as is: "plugin:command" can be a different command than "command"
+            return list.stream().anyMatch(label::equalsIgnoreCase);
+        }
+
+        // other ways to run a denied command have to be denied too, such as "minecraft:op" or "/op" for "op"
+        String withoutSlash = StringUtils.removeStart(label, "/");
+        String withoutNamespace = withoutSlash.substring(withoutSlash.lastIndexOf(':') + 1);
+        return list.stream().noneMatch(denied -> denied.equalsIgnoreCase(label)
+                || denied.equalsIgnoreCase(withoutSlash)
+                || denied.equalsIgnoreCase(withoutNamespace));
+    }
+
     private boolean processConsoleCommand(GuildMessageReceivedEvent event, String message) {
         if (!DiscordSRV.config().getBoolean("DiscordChatChannelConsoleCommandEnabled")) return false;
 
@@ -564,13 +594,10 @@ public class DiscordChatListener extends ListenerAdapter {
             commandIsAbleToBeUsed = true;
         } else {
             // Check the white/black list
-            String requestedCommand = command.split(" ")[0];
             boolean whitelistActsAsBlacklist = DiscordSRV.config().getBoolean("DiscordChatChannelConsoleCommandWhitelistActsAsBlacklist");
-
             List<String> commandsToCheck = DiscordSRV.config().getStringList("DiscordChatChannelConsoleCommandWhitelist");
-            boolean isListed = commandsToCheck.contains(requestedCommand);
 
-            commandIsAbleToBeUsed = isListed ^ whitelistActsAsBlacklist;
+            commandIsAbleToBeUsed = isConsoleCommandAllowed(command, commandsToCheck, whitelistActsAsBlacklist);
         }
 
         if (!commandIsAbleToBeUsed) {
@@ -623,7 +650,7 @@ public class DiscordChatListener extends ListenerAdapter {
             else
                 preferredSender = new CommandSenderDynamicProxy(Bukkit.getConsoleSender(), event).getProxy();
 
-            Bukkit.getServer().dispatchCommand(preferredSender, consoleEvent.getCommand());
+            CommandUtil.dispatchCommand(preferredSender, consoleEvent.getCommand());
         });
 
         DiscordSRV.api.callEvent(new DiscordConsoleCommandPostProcessEvent(event, consoleEvent.getCommand(), false));

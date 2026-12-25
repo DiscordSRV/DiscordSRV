@@ -103,7 +103,7 @@ public class RequireLinkModule implements Listener {
                 return;
             }
 
-            String discordId = DiscordSRV.getPlugin().getAccountLinkManager().getDiscordIdBypassCache(playerUuid);
+            String discordId = DiscordSRV.getPlugin().getAccountLinkManager().lookupDiscordId(playerUuid);
             if (discordId == null) {
                 Member botMember = DiscordSRV.getPlugin().getMainGuild().getSelfMember();
                 String botName = botMember.getEffectiveName() + "#" + botMember.getUser().getDiscriminator();

@@ -24,6 +24,7 @@ import github.scarsz.discordsrv.Debug;
 import github.scarsz.discordsrv.DiscordSRV;
 import github.scarsz.discordsrv.api.events.DiscordConsoleCommandPostProcessEvent;
 import github.scarsz.discordsrv.api.events.DiscordConsoleCommandPreProcessEvent;
+import github.scarsz.discordsrv.util.CommandUtil;
 import github.scarsz.discordsrv.util.DiscordUtil;
 import github.scarsz.discordsrv.util.LangUtil;
 import github.scarsz.discordsrv.util.SchedulerUtil;
@@ -88,7 +89,7 @@ public class DiscordConsoleListener extends ListenerAdapter {
 
         DiscordSRV.getPlugin().getConsoleAppender().dumpStack();
         SchedulerUtil.runTask(DiscordSRV.getPlugin(), () ->
-                Bukkit.getServer().dispatchCommand(Bukkit.getServer().getConsoleSender(), consoleEvent.getCommand()));
+                CommandUtil.dispatchCommand(Bukkit.getServer().getConsoleSender(), consoleEvent.getCommand()));
 
         DiscordSRV.api.callEvent(new DiscordConsoleCommandPostProcessEvent(event, consoleEvent.getCommand(), true));
     }

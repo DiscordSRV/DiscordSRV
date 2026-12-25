@@ -36,10 +36,12 @@ import org.bukkit.event.player.PlayerLoginEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
 import java.io.File;
+import java.io.IOException;
 import java.sql.*;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -50,13 +52,14 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
     private final static Pattern JDBC_PATTERN = Pattern.compile("^(?<proto>\\w+):(?<engine>\\w+)://(?<host>.+?)(:(?<port>\\d{1,5}|PORT))?/(?<name>\\w+)\\??(?<params>.+)$");
     private final static long EXPIRY_TIME_ONLINE = TimeUnit.MINUTES.toMillis(3);
 
-    private final Connection connection;
-    private final String database;
+    private final ReconnectingConnection connection;
     private final String accountsTable;
     private final String codesTable;
 
     private final ExpiringDualHashBidiMap<UUID, String> cache = new ExpiringDualHashBidiMap<>(TimeUnit.SECONDS.toMillis(10));
     private int count;
+    private volatile boolean tablesPrepared;
+    private final AtomicBoolean migrationPending = new AtomicBoolean();
 
     private void putExpiring(UUID uuid, String discordId, long expiryTime) {
         synchronized (cache) {
@@ -120,31 +123,57 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
         if (StringUtils.isNotBlank(jdbcUsername)) properties.put("user", jdbcUsername);
         if (StringUtils.isNotBlank(jdbcPassword)) properties.put("password", jdbcPassword);
 
-        Connection conn;
-        try {
-            // new driver
-            Class.forName("com.mysql.cj.jdbc.NonRegisteringDriver");
-            conn = new com.mysql.cj.jdbc.NonRegisteringDriver().connect(jdbc, properties);
-        } catch (ClassNotFoundException ignored) {
-            // old driver
-            try {
-                Class<?> driverClass = Class.forName("com.mysql.jdbc.Driver");
-                Object driver = driverClass.getDeclaredConstructor().newInstance();
-                // We have to do this via reflection because Paper's plugin mapping loads all referenced classes...
-                conn = (Connection) driverClass
-                        .getMethod("connect", String.class, Properties.class)
-                        .invoke(driver, jdbc, properties);
-            } catch (ReflectiveOperationException e) {
-                throw new RuntimeException("Failed to connect with old MySQL driver", e);
-            }
-        }
-        this.connection = conn;
+        // without this a connection attempt can block for minutes, options in the JDBC url take priority
+        properties.put("connectTimeout", String.valueOf(TimeUnit.SECONDS.toMillis(10)));
 
-        database = connection.getCatalog();
         String tablePrefix = DiscordSRV.config().getString("Experiment_JdbcTablePrefix");
         if (StringUtils.isBlank(tablePrefix)) tablePrefix = ""; else tablePrefix += "_";
         accountsTable = tablePrefix + "accounts";
         codesTable = tablePrefix + "codes";
+
+        this.connection = new ReconnectingConnection(() -> {
+            Connection connection = connect(jdbc, properties);
+            try {
+                // done here because the database might not be reachable yet when the server starts
+                prepareTables(connection);
+            } catch (SQLException | RuntimeException e) {
+                connection.close();
+                throw e;
+            }
+            return connection;
+        }, Bukkit::isPrimaryThread, DiscordSRV::info, message -> DiscordSRV.warning(
+                StringUtils.isNotBlank(jdbcUsername) ? message.replace("'" + jdbcUsername + "'", "<jdbc username>") : message
+        ));
+
+        SchedulerUtil.runTaskTimerAsynchronously(DiscordSRV.getPlugin(), () -> {
+            try {
+                this.connection.get();
+                if (migrationPending.getAndSet(false)) migrateFile();
+
+                long currentTime = System.currentTimeMillis();
+                for (Player onlinePlayer : Bukkit.getOnlinePlayers()) {
+                    UUID uuid = onlinePlayer.getUniqueId();
+                    if (!cache.containsKey(uuid) || cache.getExpiryTime(uuid) - TimeUnit.SECONDS.toMillis(30) < currentTime) {
+                        putExpiring(uuid, queryDiscordId(uuid), System.currentTimeMillis() + EXPIRY_TIME_ONLINE);
+                    }
+                }
+
+                try (final PreparedStatement statement = this.connection.get().prepareStatement(
+                        "select COUNT(*) as accountcount from " + accountsTable + ";")) {
+                    try (ResultSet resultSet = statement.executeQuery()) {
+                        if (resultSet.next()) {
+                            count = resultSet.getInt("accountcount");
+                        }
+                    }
+                }
+            } catch (SQLException e) {
+                queryFailed(e);
+            }
+        }, 1L, 200L);
+    }
+
+    private void prepareTables(Connection connection) throws SQLException {
+        if (tablesPrepared) return;
 
         if (SQLUtil.checkIfTableExists(connection, accountsTable)) {
             Map<String, String> expected = new HashMap<>();
@@ -193,27 +222,39 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
         }
 
         DiscordSRV.info("JDBC tables passed validation, using JDBC account backend");
+        tablesPrepared = true;
+    }
 
-        SchedulerUtil.runTaskTimerAsynchronously(DiscordSRV.getPlugin(), () -> {
-            long currentTime = System.currentTimeMillis();
-            for (Player onlinePlayer : Bukkit.getOnlinePlayers()) {
-                UUID uuid = onlinePlayer.getUniqueId();
-                if (!cache.containsKey(uuid) || cache.getExpiryTime(uuid) - TimeUnit.SECONDS.toMillis(30) < currentTime) {
-                    putExpiring(uuid, getDiscordIdBypassCache(uuid), currentTime + EXPIRY_TIME_ONLINE);
-                }
+    private static Connection connect(String jdbc, Properties properties) throws SQLException {
+        try {
+            // new driver
+            Class.forName("com.mysql.cj.jdbc.NonRegisteringDriver");
+            return new com.mysql.cj.jdbc.NonRegisteringDriver().connect(jdbc, properties);
+        } catch (ClassNotFoundException ignored) {
+            // old driver
+            try {
+                Class<?> driverClass = Class.forName("com.mysql.jdbc.Driver");
+                Object driver = driverClass.getDeclaredConstructor().newInstance();
+                // We have to do this via reflection because Paper's plugin mapping loads all referenced classes...
+                return (Connection) driverClass
+                        .getMethod("connect", String.class, Properties.class)
+                        .invoke(driver, jdbc, properties);
+            } catch (ReflectiveOperationException e) {
+                if (e.getCause() instanceof SQLException) throw (SQLException) e.getCause();
+                throw new RuntimeException("Failed to connect with old MySQL driver", e);
             }
+        }
+    }
 
-            try (final PreparedStatement statement = connection.prepareStatement(
-                    "select COUNT(*) as accountcount from " + accountsTable + ";")) {
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    if (resultSet.next()) {
-                        count = resultSet.getInt("accountcount");
-                    }
-                }
-            } catch (SQLException t) {
-                t.printStackTrace();
-            }
-        }, 1L, 200L);
+    /**
+     * Logs a failed query, unless it failed because the connection is lost: that is only logged once.
+     */
+    private static void queryFailed(SQLException e) {
+        if (e instanceof ReconnectingConnection.UnavailableException) {
+            DiscordSRV.debug(Debug.ACCOUNT_LINKING, e);
+        } else {
+            DiscordSRV.error(e);
+        }
     }
 
     public void migrateFile() {
@@ -221,23 +262,42 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
         if (accountsFile.exists()) {
             try {
                 if (accountsFile.length() != 0) {
+                    // not replaced if it is lost, so the import fails instead of continuing without the transaction
+                    Connection connection;
+                    try {
+                        connection = this.connection.get();
+                    } catch (ReconnectingConnection.UnavailableException e) {
+                        DiscordSRV.info("Linked accounts file will be imported once the database is available");
+                        migrationPending.set(true);
+                        return;
+                    }
+
                     DiscordSRV.info("linked accounts file exists and we want to use JDBC backend, importing...");
                     Map<String, UUID> accounts = new AppendOnlyFileAccountLinkManager().getLinkedAccounts();
                     File importFile = new File(accountsFile.getParentFile(), "accounts.aof.imported");
                     if (!accountsFile.renameTo(importFile)) throw new RuntimeException("Failed to move accounts file to " + importFile.getName());
                     connection.setAutoCommit(false);
-                    for (Map.Entry<String, UUID> entry : accounts.entrySet()) {
-                        String discord = entry.getKey();
-                        UUID uuid = entry.getValue();
+                    try {
+                        for (Map.Entry<String, UUID> entry : accounts.entrySet()) {
+                            String discord = entry.getKey();
+                            UUID uuid = entry.getValue();
 
-                        unlink(discord);
-                        unlink(uuid);
+                            unlink(discord);
+                            unlink(uuid);
 
-                        try (final PreparedStatement statement = connection.prepareStatement("insert into " + accountsTable + " (discord, uuid) VALUES (?, ?)")) {
-                            statement.setString(1, discord);
-                            statement.setString(2, uuid.toString());
-                            statement.executeUpdate();
+                            try (final PreparedStatement statement = connection.prepareStatement("insert into " + accountsTable + " (discord, uuid) VALUES (?, ?)")) {
+                                statement.setString(1, discord);
+                                statement.setString(2, uuid.toString());
+                                statement.executeUpdate();
+                            }
                         }
+                    } catch (SQLException | RuntimeException e) {
+                        // don't leave the connection in the transaction, or nothing after this would be saved
+                        if (!connection.isClosed()) {
+                            connection.rollback();
+                            connection.setAutoCommit(true);
+                        }
+                        throw e;
                     }
                     DiscordSRV.info("Imported " + accounts.size() + " accounts to JDBC, committing...");
                     connection.setAutoCommit(true); // commit all changes at once
@@ -258,11 +318,11 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
     }
 
     private void dropExpiredCodes() {
-        try (final PreparedStatement statement = connection.prepareStatement("delete from " + codesTable + " where `expiration` < ?")) {
+        try (final PreparedStatement statement = connection.get().prepareStatement("delete from " + codesTable + " where `expiration` < ?")) {
             statement.setLong(1, System.currentTimeMillis());
             statement.executeUpdate();
         } catch (SQLException e) {
-            DiscordSRV.error(e);
+            queryFailed(e);
         }
     }
 
@@ -273,14 +333,14 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
 
         Map<String, UUID> codes = new HashMap<>();
 
-        try (final PreparedStatement statement = connection.prepareStatement("select * from " + codesTable)) {
+        try (final PreparedStatement statement = connection.get().prepareStatement("select * from " + codesTable)) {
             try (final ResultSet result = statement.executeQuery()) {
                 while (result.next()) {
                     codes.put(result.getString("code"), UUID.fromString(result.getString("uuid")));
                 }
             }
         } catch (SQLException e) {
-            DiscordSRV.error(e);
+            queryFailed(e);
         }
 
         return codes;
@@ -291,14 +351,14 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
         ensureOffThread(false);
         Map<String, UUID> accounts = new HashMap<>();
 
-        try (final PreparedStatement statement = connection.prepareStatement("select * from " + accountsTable)) {
+        try (final PreparedStatement statement = connection.get().prepareStatement("select * from " + accountsTable)) {
             try (final ResultSet result = statement.executeQuery()) {
                 while (result.next()) {
                     accounts.put(result.getString("discord"), UUID.fromString(result.getString("uuid")));
                 }
             }
         } catch (SQLException e) {
-            DiscordSRV.error(e);
+            queryFailed(e);
         }
 
         return accounts;
@@ -318,11 +378,11 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
     public String generateCode(UUID playerUuid) {
         // delete an already existing code if one exists
         if (getLinkingCodes().values().stream().anyMatch(playerUuid::equals)) {
-            try (final PreparedStatement statement = connection.prepareStatement("delete from " + codesTable + " where `uuid` = ?")) {
+            try (final PreparedStatement statement = connection.get().prepareStatement("delete from " + codesTable + " where `uuid` = ?")) {
                 statement.setString(1, playerUuid.toString());
                 statement.executeUpdate();
             } catch (SQLException e) {
-                DiscordSRV.error(e);
+                queryFailed(e);
             }
         }
 
@@ -332,13 +392,13 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
             code = String.format("%04d", numbers);
         } while (getLinkingCodes().containsKey(code));
 
-        try (final PreparedStatement statement = connection.prepareStatement("insert into " + codesTable + " (`code`, `uuid`, `expiration`) VALUES (?, ?, ?)")) {
+        try (final PreparedStatement statement = connection.get().prepareStatement("insert into " + codesTable + " (`code`, `uuid`, `expiration`) VALUES (?, ?, ?)")) {
             statement.setString(1, code);
             statement.setString(2, playerUuid.toString());
             statement.setLong(3, System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(5));
             statement.executeUpdate();
         } catch (SQLException e) {
-            DiscordSRV.error(e);
+            queryFailed(e);
         }
 
         return code;
@@ -371,11 +431,11 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
         if (uuid != null) {
             link(discordId, uuid);
 
-            try (final PreparedStatement statement = connection.prepareStatement("delete from " + codesTable + " where `code` = ?")) {
+            try (final PreparedStatement statement = connection.get().prepareStatement("delete from " + codesTable + " where `code` = ?")) {
                 statement.setString(1, code);
                 statement.executeUpdate();
             } catch (SQLException e) {
-                DiscordSRV.error(e);
+                queryFailed(e);
             }
 
             OfflinePlayer player = Bukkit.getOfflinePlayer(uuid);
@@ -407,7 +467,13 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
             if (cache.containsKey(uuid)) return cache.get(uuid);
         }
         ensureOffThread(true);
-        String discordId = getDiscordIdBypassCache(uuid);
+        String discordId;
+        try {
+            discordId = queryDiscordId(uuid);
+        } catch (SQLException e) {
+            queryFailed(e);
+            return null; // unknown, don't cache them as not linked
+        }
         synchronized (cache) {
             cache.put(uuid, discordId);
         }
@@ -416,18 +482,30 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
 
     @Override
     public String getDiscordIdBypassCache(UUID uuid) {
-        String discordId = null;
-        try (final PreparedStatement statement = connection.prepareStatement("select discord from " + accountsTable + " where uuid = ?")) {
+        try {
+            return queryDiscordId(uuid);
+        } catch (SQLException e) {
+            queryFailed(e);
+            return null;
+        }
+    }
+
+    @Override
+    public String lookupDiscordId(UUID uuid) throws IOException {
+        try {
+            return queryDiscordId(uuid);
+        } catch (SQLException e) {
+            throw new IOException("Failed to look up the linked account of " + uuid, e);
+        }
+    }
+
+    private String queryDiscordId(UUID uuid) throws SQLException {
+        try (final PreparedStatement statement = connection.get().prepareStatement("select discord from " + accountsTable + " where uuid = ?")) {
             statement.setString(1, uuid.toString());
             try (final ResultSet result = statement.executeQuery()) {
-                if (result.next()) {
-                    discordId = result.getString("discord");
-                }
+                return result.next() ? result.getString("discord") : null;
             }
-        } catch (SQLException e) {
-            DiscordSRV.error(e);
         }
-        return discordId;
     }
 
     @Override
@@ -436,8 +514,8 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
         Map<UUID, String> results = new HashMap<>();
 
         try {
-            Array uuidArray = connection.createArrayOf("varchar", uuids.toArray(new UUID[0]));
-            try (final PreparedStatement statement = connection.prepareStatement("select uuid, discord from " + accountsTable + " where uuid in (?)")) {
+            Array uuidArray = connection.get().createArrayOf("varchar", uuids.toArray(new UUID[0]));
+            try (final PreparedStatement statement = connection.get().prepareStatement("select uuid, discord from " + accountsTable + " where uuid in (?)")) {
                 statement.setArray(1, uuidArray);
                 try (final ResultSet result = statement.executeQuery()) {
                     while (result.next()) {
@@ -447,12 +525,12 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
                     }
                 }
             } catch (SQLException e) {
-                DiscordSRV.error(e);
+                queryFailed(e);
             }
         } catch (SQLFeatureNotSupportedException e) {
             try {
                 for (UUID uuid : uuids) {
-                    try (final PreparedStatement statement = connection.prepareStatement("select discord from " + accountsTable + " where uuid = ?")) {
+                    try (final PreparedStatement statement = connection.get().prepareStatement("select discord from " + accountsTable + " where uuid = ?")) {
                         statement.setString(1, uuid.toString());
                         try (final ResultSet result = statement.executeQuery()) {
                             while (result.next()) {
@@ -463,10 +541,10 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
                     }
                 }
             } catch (SQLException e2) {
-                DiscordSRV.error(e2);
+                queryFailed(e2);
             }
         } catch (SQLException e) {
-            DiscordSRV.error(e);
+            queryFailed(e);
         }
 
         return results;
@@ -478,7 +556,13 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
             if (cache.containsValue(discordId)) return cache.getKey(discordId);
         }
         ensureOffThread(true);
-        UUID uuid = getUuidBypassCache(discordId);
+        UUID uuid;
+        try {
+            uuid = queryUuid(discordId);
+        } catch (SQLException e) {
+            queryFailed(e);
+            return null; // unknown, don't cache them as not linked
+        }
         synchronized (cache) {
             cache.put(uuid, discordId);
         }
@@ -492,19 +576,21 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
 
     @Override
     public UUID getUuidBypassCache(String discordId) {
-        UUID uuid = null;
-        try (final PreparedStatement statement = connection.prepareStatement("select uuid from " + accountsTable + " where discord = ?")) {
-            statement.setString(1, discordId);
-
-            try (final ResultSet result = statement.executeQuery()) {
-                if (result.next()) {
-                    uuid = UUID.fromString(result.getString("uuid"));
-                }
-            }
+        try {
+            return queryUuid(discordId);
         } catch (SQLException e) {
-            DiscordSRV.error(e);
+            queryFailed(e);
+            return null;
         }
-        return uuid;
+    }
+
+    private UUID queryUuid(String discordId) throws SQLException {
+        try (final PreparedStatement statement = connection.get().prepareStatement("select uuid from " + accountsTable + " where discord = ?")) {
+            statement.setString(1, discordId);
+            try (final ResultSet result = statement.executeQuery()) {
+                return result.next() ? UUID.fromString(result.getString("uuid")) : null;
+            }
+        }
     }
 
     @Override
@@ -523,8 +609,8 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
         Map<String, UUID> results = new HashMap<>();
 
         try {
-            Array discordIdArray = connection.createArrayOf("varchar", discordIds.toArray(new String[0]));
-            try (final PreparedStatement statement = connection.prepareStatement("select discord, uuid from " + accountsTable + " where discord in (?)")) {
+            Array discordIdArray = connection.get().createArrayOf("varchar", discordIds.toArray(new String[0]));
+            try (final PreparedStatement statement = connection.get().prepareStatement("select discord, uuid from " + accountsTable + " where discord in (?)")) {
                 statement.setArray(1, discordIdArray);
                 try (final ResultSet result = statement.executeQuery()) {
                     while (result.next()) {
@@ -534,11 +620,11 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
                     }
                 }
             } catch (SQLException e) {
-                DiscordSRV.error(e);
+                queryFailed(e);
             }
         } catch (SQLFeatureNotSupportedException e) {
             for (String discordId : discordIds) {
-                try (final PreparedStatement statement = connection.prepareStatement("select uuid from " + accountsTable + " where discord = ?")) {
+                try (final PreparedStatement statement = connection.get().prepareStatement("select uuid from " + accountsTable + " where discord = ?")) {
                     statement.setString(1, discordId);
                     try (final ResultSet result = statement.executeQuery()) {
                         while (result.next()) {
@@ -547,11 +633,11 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
                         }
                     }
                 } catch (SQLException e2) {
-                    DiscordSRV.error(e2);
+                    queryFailed(e2);
                 }
             }
         } catch (SQLException e) {
-            DiscordSRV.error(e);
+            queryFailed(e);
         }
 
         return results;
@@ -569,7 +655,7 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
         unlink(discordId);
         unlink(uuid);
 
-        try (final PreparedStatement statement = connection.prepareStatement("insert into " + accountsTable + " (discord, uuid) VALUES (?, ?)")) {
+        try (final PreparedStatement statement = connection.get().prepareStatement("insert into " + accountsTable + " (discord, uuid) VALUES (?, ?)")) {
             statement.setString(1, discordId);
             statement.setString(2, uuid.toString());
             statement.executeUpdate();
@@ -578,7 +664,7 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
             cache.put(uuid, discordId);
             afterLink(discordId, uuid);
         } catch (SQLException e) {
-            DiscordSRV.error(e);
+            queryFailed(e);
         }
     }
 
@@ -589,11 +675,11 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
         if (discord == null) return;
 
         beforeUnlink(uuid, discord);
-        try (final PreparedStatement statement = connection.prepareStatement("delete from " + accountsTable + " where `uuid` = ?")) {
+        try (final PreparedStatement statement = connection.get().prepareStatement("delete from " + accountsTable + " where `uuid` = ?")) {
             statement.setString(1, uuid.toString());
             statement.executeUpdate();
         } catch (SQLException e) {
-            DiscordSRV.error(e);
+            queryFailed(e);
         }
         cache.remove(uuid);
         afterUnlink(uuid, discord);
@@ -606,11 +692,11 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
         if (uuid == null) return;
 
         beforeUnlink(uuid, discordId);
-        try (final PreparedStatement statement = connection.prepareStatement("delete from " + accountsTable + " where `discord` = ?")) {
+        try (final PreparedStatement statement = connection.get().prepareStatement("delete from " + accountsTable + " where `discord` = ?")) {
             statement.setString(1, discordId);
             statement.executeUpdate();
         } catch (SQLException e) {
-            DiscordSRV.error(e);
+            queryFailed(e);
         }
         cache.removeValue(discordId);
         afterUnlink(uuid, discordId);
@@ -619,11 +705,12 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
     @Override
     public void save() {
         try {
+            Connection connection = this.connection.get();
             if (!connection.getAutoCommit()) {
                 connection.commit();
             }
         } catch (SQLException e) {
-            DiscordSRV.error(e);
+            queryFailed(e);
         }
     }
 
@@ -631,7 +718,11 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
     public void onPlayerLogin(PlayerLoginEvent event) {
         SchedulerUtil.runTaskAsynchronously(DiscordSRV.getPlugin(), () -> {
             UUID uuid = event.getPlayer().getUniqueId();
-            cache.putExpiring(uuid, getDiscordIdBypassCache(uuid), System.currentTimeMillis() + EXPIRY_TIME_ONLINE);
+            try {
+                putExpiring(uuid, queryDiscordId(uuid), System.currentTimeMillis() + EXPIRY_TIME_ONLINE);
+            } catch (SQLException e) {
+                queryFailed(e);
+            }
         });
     }
 

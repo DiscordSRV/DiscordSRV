@@ -56,7 +56,7 @@ public class DiscordAccountLinkListener extends ListenerAdapter {
         if (!DiscordSRV.config().getBoolean("MinecraftDiscordAccountLinkedUsePM")) return;
 
         String reply = DiscordSRV.getPlugin().getAccountLinkManager().process(event.getMessage().getContentRaw(), event.getAuthor().getId());
-        if (reply != null) event.getMessage().reply(reply).queue();
+        if (StringUtils.isNotEmpty(reply)) event.getMessage().reply(reply).queue();
     }
 
     private final ErrorHandler ignoreFailedToDeleteMessage = new ErrorHandler()

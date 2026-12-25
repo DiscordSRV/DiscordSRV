@@ -97,6 +97,9 @@ public class PlayerAdvancementDoneListener implements Listener {
         // respect invisibility plugins
         if (PlayerUtil.isVanished(player)) return;
 
+        // checked during the event, because plugins can turn the gamerule off only for the duration of it to hide the advancement
+        if (!isAnnouncingAdvancements(player.getWorld())) return;
+
         SchedulerUtil.runTaskAsynchronously(DiscordSRV.getPlugin(), () -> runAsync(event));
     }
 
@@ -104,7 +107,7 @@ public class PlayerAdvancementDoneListener implements Listener {
         Player player = event.getPlayer();
         Advancement advancement = event.getAdvancement();
 
-        if (advancementIsHiddenInChat(advancement, player.getWorld())) return;
+        if (advancementIsHiddenInChat(advancement)) return;
 
         String channelName = DiscordSRV.getPlugin().getOptionalChannel("awards");
 
@@ -174,21 +177,23 @@ public class PlayerAdvancementDoneListener implements Listener {
         }
     }
 
+    @SuppressWarnings({"removal", "unchecked"})
+    private boolean isAnnouncingAdvancements(World world) {
+        Boolean isGamerule = GAMERULE_CLASS_AVAILABLE // This class was added in 1.13
+                ? world.getGameRuleValue((GameRule<Boolean>) GAMERULE) // 1.13+
+                : Boolean.parseBoolean(world.getGameRuleValue((String) GAMERULE)); // <= 1.12
+        return !Boolean.FALSE.equals(isGamerule);
+    }
+
     private static Method ADVANCEMENT_GET_DISPLAY_METHOD = null;
     private static Method ADVANCEMENT_DISPLAY_ANNOUNCE_CHAT_METHOD = null;
     @SneakyThrows
     @SuppressWarnings("removal")
-    private boolean advancementIsHiddenInChat(Advancement advancement, World world) {
+    private boolean advancementIsHiddenInChat(Advancement advancement) {
 
         // don't send messages for advancements related to recipes
         String key = advancement.getKey().getKey();
         if (key.contains("recipe/") || key.contains("recipes/")) return true;
-
-        // ensure advancements should be announced in the world
-        Boolean isGamerule = GAMERULE_CLASS_AVAILABLE // This class was added in 1.13
-                ? world.getGameRuleValue((GameRule<Boolean>) GAMERULE) // 1.13+
-                : Boolean.parseBoolean(world.getGameRuleValue((String) GAMERULE)); // <= 1.12
-        if (Boolean.FALSE.equals(isGamerule)) return true;
 
         // paper advancement API has its own AdvancementDisplay type from Advancement#getDisplay
         Object advancementDisplay = null;
