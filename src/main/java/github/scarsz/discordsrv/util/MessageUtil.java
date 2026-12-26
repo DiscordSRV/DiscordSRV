@@ -188,9 +188,14 @@ public class MessageUtil {
         return component.replaceText(
                 TextReplacementConfig.builder()
                         .match(DEFAULT_URL_PATTERN)
-                        .replacement((url) -> (url).clickEvent(ClickEvent.openUrl(url.content())))
+                        .replacement((url) -> (url).clickEvent(ClickEvent.openUrl(withScheme(url.content()))))
                         .build()
         );
+    }
+
+    private static String withScheme(String url) {
+        // Minecraft only opens URLs that have a scheme
+        return url.startsWith("http://") || url.startsWith("https://") ? url : "https://" + url;
     }
 
     /**
@@ -318,12 +323,15 @@ public class MessageUtil {
     public static void sendMessage(Iterable<? extends CommandSender> commandSenders, Component adventureMessage) {
         Set<Audience> audiences = new HashSet<>();
         Set<Audience> degradedAudiences = new HashSet<>();
-        commandSenders.forEach(sender -> {
-            Audience audience = getAudiences().sender(sender);
+        Set<CommandSender> uniqueSenders = new LinkedHashSet<>();
+        commandSenders.forEach(uniqueSenders::add);
+
+        Object nativeMessage = PaperMessageUtil.isNeeded() ? PaperMessageUtil.toNative(adventureMessage) : null;
+        uniqueSenders.forEach(sender -> {
             if (sender instanceof Player && DiscordSRV.getPlugin().getIncompatibleClientManager().isIncompatible((Player) sender)) {
-                degradedAudiences.add(audience);
-            } else {
-                audiences.add(audience);
+                degradedAudiences.add(getAudiences().sender(sender));
+            } else if (!PaperMessageUtil.sendMessage(sender, nativeMessage)) {
+                audiences.add(getAudiences().sender(sender));
             }
         });
 
