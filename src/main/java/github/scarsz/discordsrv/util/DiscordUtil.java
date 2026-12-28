@@ -142,11 +142,7 @@ public class DiscordUtil {
         for (Role role : guild.getRoles()) {
             Pattern pattern = mentionPatternCache.computeIfAbsent(
                     role.getId(),
-                    mentionable -> Pattern.compile(
-                            "(?<!<)" +
-                            Pattern.quote("@" + role.getName()),
-                            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
-                    )
+                    mentionable -> MentionPattern.compile(role.getName())
             );
             patterns.put(pattern, role.getAsMention());
         }
@@ -154,11 +150,7 @@ public class DiscordUtil {
         for (Member member : guild.getMembers()) {
             Pattern pattern = mentionPatternCache.computeIfAbsent(
                     member.getId(),
-                    mentionable -> Pattern.compile(
-                            "(?<!<)" +
-                            Pattern.quote("@" + member.getEffectiveName()),
-                            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
-                    )
+                    mentionable -> MentionPattern.compile(member.getEffectiveName())
             );
             patterns.put(pattern, member.getAsMention());
         }
@@ -169,6 +161,7 @@ public class DiscordUtil {
 
         return message;
     }
+
     private static Map<String, Pattern> mentionPatternCache = new HashMap<>();
     static {
         // event listener to clear the cache of invalid patterns because of name changes
