@@ -22,10 +22,13 @@ package github.scarsz.discordsrv.util;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.yaml.snakeyaml.Yaml;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -61,6 +64,69 @@ public class ConfigUtilTest {
         assertNotEquals(first, second);
         assertEquals("first", new String(Files.readAllBytes(first)));
         assertEquals("second", new String(Files.readAllBytes(second)));
+    }
+
+    @Test
+    public void readsIndentedValues() {
+        assertOptionsKept(
+                "Channels: {",
+                "  \"global\": \"1\",",
+                "  \"staff\": \"2\"",
+                "}",
+                "",
+                "MinecraftPlayerJoinMessage:",
+                "  Enabled: true",
+                "",
+                "  Content: \"joined\"",
+                "# comment",
+                "Debug: []"
+        );
+    }
+
+    @Test
+    public void readsListsWithoutIndentation() {
+        assertOptionsKept(
+                "DiscordGameStatus:",
+                "- \"playing Minecraft\"",
+                "- \"watching https://example.com\"",
+                "",
+                "Alerts:",
+                "- Trigger: /gamemode",
+                "  Channel: gamemode",
+                "",
+                "- Trigger: /me",
+                "  Channel: me",
+                "Debug: []"
+        );
+    }
+
+    @Test
+    public void readsBracketsOnTheirOwnLine() {
+        assertOptionsKept(
+                "DiscordGameStatus: [",
+                "  \"playing Minecraft\",",
+                "  \"watching you\"",
+                "]",
+                "",
+                "DiscordConsoleChannelLevels: [",
+                "info,",
+                "warn",
+                "]",
+                "Channels: {",
+                "\"global\": \"1\",",
+                "\"staff\": \"2\"",
+                "}",
+                "Debug: []"
+        );
+    }
+
+    private static void assertOptionsKept(String... configLines) {
+        String options = ConfigUtil.readOptions(Arrays.asList(configLines)).entrySet().stream()
+                .map(option -> option.getKey() + ": " + option.getValue())
+                .collect(Collectors.joining("\n"));
+
+        Object expected = new Yaml().load(String.join("\n", configLines));
+        assertEquals(expected, new Yaml().load(options));
     }
 
 }

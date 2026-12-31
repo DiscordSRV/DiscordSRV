@@ -140,19 +140,16 @@ public class ConfigUtil {
                 .anyMatch(language -> language.getName().equalsIgnoreCase(matcher.group("language")));
     }
 
-    private static void migrate(String fromFileName, File to, Provider provider) throws IOException, ParseException {
-        File from = archive(to, fromFileName);
-        provider.saveDefaults();
-
-        List<String> oldConfigLines = Arrays.stream(FileUtils.readFileToString(from, StandardCharsets.UTF_8).split(System.lineSeparator() + "|\n")).collect(Collectors.toList());
-        List<String> newConfigLines = Arrays.stream(FileUtils.readFileToString(to, StandardCharsets.UTF_8).split(System.lineSeparator() + "|\n")).collect(Collectors.toList());
-
+    /**
+     * @return the options in the given lines of a config file, with their values exactly as they are written in the file
+     */
+    static Map<String, String> readOptions(List<String> configLines) {
         Map<String, String> options = new HashMap<>();
 
         String option = null;
         StringBuilder optionValue = null;
         StringBuilder buffer = new StringBuilder();
-        for (String line : oldConfigLines) {
+        for (String line : configLines) {
             boolean blank = StringUtils.isBlank(line);
             if (line.startsWith("#") || (blank && option == null)) continue;
             if (blank || line.startsWith("}")) {
@@ -161,7 +158,11 @@ public class ConfigUtil {
                     buffer.append('\n');
                 }
                 continue;
-            } else if (StringUtils.isBlank(line.substring(0, 1))) {
+            }
+
+            // values can continue without indentation: list items, closing brackets and the entries between brackets
+            String[] lineSplit = line.split(":", 2);
+            if (lineSplit.length != 2 || !Character.isLetterOrDigit(line.charAt(0))) {
                 if (optionValue != null) {
                     optionValue.append(buffer).append('\n').append(line);
                     buffer.setLength(0);
@@ -173,11 +174,6 @@ public class ConfigUtil {
                 options.put(option, optionValue.toString());
                 option = null;
                 buffer.setLength(0);
-            }
-            String[] lineSplit = line.split(":", 2);
-            if (lineSplit.length != 2) {
-                if (optionValue != null) optionValue.append('\n').append(line);
-                continue;
             }
             String key = lineSplit[0].trim();
             if (key.equals("ConfigVersion")) continue;
@@ -192,7 +188,18 @@ public class ConfigUtil {
             optionValue = new StringBuilder(value);
         }
         if (optionValue != null) options.put(option, optionValue.toString());
+        return options;
+    }
 
+    private static void migrate(String fromFileName, File to, Provider provider) throws IOException, ParseException {
+        File from = archive(to, fromFileName);
+        provider.saveDefaults();
+
+        List<String> oldConfigLines = Arrays.stream(FileUtils.readFileToString(from, StandardCharsets.UTF_8).split(System.lineSeparator() + "|\n")).collect(Collectors.toList());
+        List<String> newConfigLines = Arrays.stream(FileUtils.readFileToString(to, StandardCharsets.UTF_8).split(System.lineSeparator() + "|\n")).collect(Collectors.toList());
+
+        Map<String, String> options = readOptions(oldConfigLines);
+        String option = null;
         StringBuilder newConfig = new StringBuilder();
 
         boolean sameOption = false;
