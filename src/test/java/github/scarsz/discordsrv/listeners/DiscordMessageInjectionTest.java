@@ -27,6 +27,7 @@ import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.OfflinePlayer;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -91,6 +92,22 @@ public class DiscordMessageInjectionTest {
     }
 
     @Test
+    public void linkedName() {
+        assertEquals("Notch", DiscordChatListener.linkedNamePlaceholder(offlinePlayer("Notch"), false));
+        assertEquals("", DiscordChatListener.linkedNamePlaceholder(null, false));
+        assertEquals("", DiscordChatListener.linkedNamePlaceholder(offlinePlayer(null), false));
+
+        for (String payload : PAYLOADS) {
+            for (String format : new String[]{MINI_FORMAT, LEGACY_FORMAT}) {
+                boolean isLegacy = MessageUtil.isLegacy(format);
+                String linkedName = DiscordChatListener.linkedNamePlaceholder(offlinePlayer(payload), isLegacy);
+                String linkedFormat = format.replace("%name%", linkedName).replace("%reply%", "");
+                assertInert("[Discord] " + payload + " » hi", DiscordChatListener.convertFormatToComponent(linkedFormat, isLegacy, NamedTextColor.RED, Component.text("hi")));
+            }
+        }
+    }
+
+    @Test
     public void replyNameAndMessage() {
         for (String payload : PAYLOADS) {
             String expected = "[Discord] Bob (replying to " + payload + ": " + payload + ") » hi";
@@ -147,6 +164,16 @@ public class DiscordMessageInjectionTest {
         if (component.clickEvent() != null) clicks.add(component.clickEvent());
         component.children().forEach(child -> clicks.addAll(clickEvents(child)));
         return clicks;
+    }
+
+    private static OfflinePlayer offlinePlayer(String name) {
+        return (OfflinePlayer) Proxy.newProxyInstance(OfflinePlayer.class.getClassLoader(), new Class[]{OfflinePlayer.class}, (proxy, method, args) -> {
+            switch (method.getName()) {
+                case "getName": return name;
+                case "isOnline": return false;
+                default: throw new UnsupportedOperationException(method.getName());
+            }
+        });
     }
 
     private static Role role(String id, String name) {

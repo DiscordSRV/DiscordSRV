@@ -26,6 +26,8 @@
 #                    f.eks: JegErNotch
 # %username%:       personens brukernavn på Discord
 #                    f.eks: Notch
+# %linkedname%:     Minecraft name of the person's linked account, empty if not linked
+#                    example: Notch
 # %channelname%:    navnet på kanalen som meldingen kommer fra
 #                    f.eks: server-chat
 # %reply%:          meldingen som blir vist når meldingen er et svar til en annen melding.

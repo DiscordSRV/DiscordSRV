@@ -28,6 +28,8 @@
 #                    예시: Notch
 # %userid%:         person's ID on Discord
 #                    example: 1081004946872352958
+# %linkedname%:     Minecraft name of the person's linked account, empty if not linked
+#                    example: Notch
 # %channelname%:    메시지가 전송된 디스코드 채널의 이름을 표시합니다.
 #                    예시: server-chat
 # %reply%:          메시지가 다른 메시지에 대한 응답 일 때 표시되는 메시지입니다.
