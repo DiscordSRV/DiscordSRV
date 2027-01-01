@@ -425,6 +425,8 @@ ServerWatchdogMessage: "<t:%timestamp%:R> %guildowner%, the server hasn't ticked
 #                               %botname%:      the name of the bot on Discord
 # MinecraftAccountLinked:       %id%:           the discord id of the Discord user that the user's Minecraft account was linked to
 #                               %username%:     the discord name of the Discord user that the user's Minecraft account was linked to
+# MinecraftAccountAlreadyLinked: %id%:          the discord id of the Discord user that the user's Minecraft account is linked to
+#                               %username%:     the discord name of the Discord user that the user's Minecraft account is linked to
 # LinkedCommandSuccess:         %name%:         the discord username of the Discord user that the user's Minecraft account is linked to
 # UnlinkCommandSuccess:         %name%:         the discord username of the Discord user that the user's Minecraft account was linked to
 # MinecraftNobodyFound:         %target%:       the input that led to no results being found
