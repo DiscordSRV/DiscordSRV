@@ -20,7 +20,13 @@
 
 package github.scarsz.discordsrv.modules.alerts;
 
+import alexh.weak.Dynamic;
 import org.junit.jupiter.api.Test;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -52,6 +58,26 @@ public class AlertListenerTest {
         assertEquals("gamemode", AlertListener.getCommandBase("GameMode creative"));
         assertNull(AlertListener.getCommandBase(""));
         assertNull(AlertListener.getCommandBase(null));
+    }
+
+    @Test
+    public void extractsAlertCommands() {
+        Map<String, Object> alert = new HashMap<>();
+        alert.put("Commands", Arrays.asList("say hello", " ", "", "co rollback radius:#global user:${#event.getPlayer().name}"));
+        assertEquals(
+                Arrays.asList("say hello", "co rollback radius:#global user:${#event.getPlayer().name}"),
+                AlertListener.getAlertCommands(Dynamic.from(alert))
+        );
+
+        alert.put("Commands", "say single command");
+        assertEquals(
+                Collections.singletonList("say single command"),
+                AlertListener.getAlertCommands(Dynamic.from(alert))
+        );
+
+        alert.remove("Commands");
+        assertTrue(AlertListener.getAlertCommands(Dynamic.from(alert)).isEmpty());
+        assertTrue(AlertListener.getAlertCommands(null).isEmpty());
     }
 
 }

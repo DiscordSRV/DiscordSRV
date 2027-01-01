@@ -448,6 +448,79 @@ public class AlertListener implements Listener, EventListener {
         return event instanceof Event ? ((Event) event).getEventName() : event.getClass().getSimpleName();
     }
 
+    static List<String> getAlertCommands(Dynamic alert) {
+        if (alert == null) return Collections.emptyList();
+
+        Dynamic commandsDynamic = alert.get("Commands");
+        if (commandsDynamic == null || !commandsDynamic.isPresent()) return Collections.emptyList();
+
+        List<String> commands = new ArrayList<>();
+        if (commandsDynamic.isList()) {
+            commandsDynamic.children()
+                    .map(Weak::asString)
+                    .filter(StringUtils::isNotBlank)
+                    .forEach(commands::add);
+        } else if (commandsDynamic.isString()) {
+            String command = commandsDynamic.asString();
+            if (StringUtils.isNotBlank(command)) commands.add(command);
+        }
+        return commands;
+    }
+
+    private static String formatAlertText(String content, boolean needsEscape, Object event, CommandSender sender, Player player, String command, List<String> args, TextChannel textChannel) {
+        if (content == null) return null;
+
+        // evaluate any SpEL expressions
+        Map<String, Object> variables = new HashMap<>();
+        variables.put("event", event);
+        variables.put("server", Bukkit.getServer());
+        variables.put("discordsrv", DiscordSRV.getPlugin());
+        variables.put("player", player);
+        variables.put("sender", sender);
+        variables.put("command", command);
+        variables.put("args", args);
+        variables.put("allArgs", String.join(" ", args));
+        variables.put("channel", textChannel);
+        variables.put("jda", DiscordUtil.getJda());
+        content = NamedValueFormatter.formatExpressions(content, event, variables);
+
+        // replace any normal placeholders
+        content = NamedValueFormatter.format(content, key -> {
+            switch (key) {
+                case "tps":
+                    return Lag.getTPSString();
+                case "time":
+                case "date":
+                    return TimeUtil.timeStamp();
+                case "ping":
+                    return player != null ? PlayerUtil.getPing(player) : "-1";
+                case "name":
+                case "username":
+                    return player != null ? player.getName() : "";
+                case "displayname":
+                    return player != null ? MessageUtil.strip(needsEscape ? DiscordUtil.escapeMarkdown(player.getDisplayName()) : player.getDisplayName()) : "";
+                case "world":
+                    return player != null ? player.getWorld().getName() : "";
+                case "embedavatarurl":
+                    return player != null ? DiscordSRV.getAvatarUrl(player) : DiscordUtil.getJda().getSelfUser().getEffectiveAvatarUrl();
+                case "botavatarurl":
+                    return DiscordUtil.getJda().getSelfUser().getEffectiveAvatarUrl();
+                case "botname":
+                    return DiscordSRV.getPlugin().getMainGuild() != null ? DiscordSRV.getPlugin().getMainGuild().getSelfMember().getEffectiveName() : DiscordUtil.getJda().getSelfUser().getName();
+                default:
+                    return "{" + key + "}";
+            }
+        });
+
+        return content;
+    }
+
+    private static String formatAlertCommand(String content, Object event, CommandSender sender, Player player, String command, List<String> args, TextChannel textChannel) {
+        content = formatAlertText(content, false, event, sender, player, command, args, textChannel);
+        if (content == null) return null;
+        return PlaceholderUtil.replacePlaceholders(content, player);
+    }
+
     /**
      * @param triggers the triggers of the alert that match the event
      */
@@ -478,6 +551,9 @@ public class AlertListener implements Listener, EventListener {
             String[] split = command.split(" ", 2);
             if (split.length == 2) args.addAll(Arrays.asList(split[1].split(" ")));
         }
+
+        List<String> commands = getAlertCommands(alert);
+        boolean commandsDispatched = false;
 
         for (String trigger : triggers) {
             // make sure alert should run even if event is cancelled
@@ -571,51 +647,21 @@ public class AlertListener implements Listener, EventListener {
                 CommandSender finalSender = sender;
 
                 Player finalPlayer = player;
+
+                if (!commandsDispatched && !commands.isEmpty()) {
+                    commandsDispatched = true;
+                    for (String commandTemplate : commands) {
+                        String formattedCommand = formatAlertCommand(commandTemplate, event, finalSender, finalPlayer, command, args, textChannel);
+                        if (StringUtils.isBlank(formattedCommand)) continue;
+                        final String commandToDispatch = formattedCommand;
+                        DiscordSRV.debug(Debug.ALERTS, "Dispatching alert command \"" + commandToDispatch + "\" for trigger \"" + trigger + "\"");
+                        SchedulerUtil.runTask(DiscordSRV.getPlugin(), () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), commandToDispatch));
+                    }
+                }
+
                 BiFunction<String, Boolean, String> translator = (content, needsEscape) -> {
+                    content = formatAlertText(content, needsEscape, event, finalSender, finalPlayer, command, args, textChannel);
                     if (content == null) return null;
-
-                    // evaluate any SpEL expressions
-                    Map<String, Object> variables = new HashMap<>();
-                    variables.put("event", event);
-                    variables.put("server", Bukkit.getServer());
-                    variables.put("discordsrv", DiscordSRV.getPlugin());
-                    variables.put("player", finalPlayer);
-                    variables.put("sender", finalSender);
-                    variables.put("command", command);
-                    variables.put("args", args);
-                    variables.put("allArgs", String.join(" ", args));
-                    variables.put("channel", textChannel);
-                    variables.put("jda", DiscordUtil.getJda());
-                    content = NamedValueFormatter.formatExpressions(content, event, variables);
-
-                    // replace any normal placeholders
-                    content = NamedValueFormatter.format(content, key -> {
-                        switch (key) {
-                            case "tps":
-                                return Lag.getTPSString();
-                            case "time":
-                            case "date":
-                                return TimeUtil.timeStamp();
-                            case "ping":
-                                return finalPlayer != null ? PlayerUtil.getPing(finalPlayer) : "-1";
-                            case "name":
-                            case "username":
-                                return finalPlayer != null ? finalPlayer.getName() : "";
-                            case "displayname":
-                                return finalPlayer != null ? MessageUtil.strip(needsEscape ? DiscordUtil.escapeMarkdown(finalPlayer.getDisplayName()) : finalPlayer.getDisplayName()) : "";
-                            case "world":
-                                return finalPlayer != null ? finalPlayer.getWorld().getName() : "";
-                            case "embedavatarurl":
-                                return finalPlayer != null ? DiscordSRV.getAvatarUrl(finalPlayer) : DiscordUtil.getJda().getSelfUser().getEffectiveAvatarUrl();
-                            case "botavatarurl":
-                                return DiscordUtil.getJda().getSelfUser().getEffectiveAvatarUrl();
-                            case "botname":
-                                return DiscordSRV.getPlugin().getMainGuild() != null ? DiscordSRV.getPlugin().getMainGuild().getSelfMember().getEffectiveName() : DiscordUtil.getJda().getSelfUser().getName();
-                            default:
-                                return "{" + key + "}";
-                        }
-                    });
-
                     content = DiscordUtil.translateEmotes(content, textChannel.getGuild());
                     content = PlaceholderUtil.replacePlaceholdersToDiscord(content, finalPlayer);
                     return content;
