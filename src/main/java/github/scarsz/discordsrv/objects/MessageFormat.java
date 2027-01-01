@@ -57,6 +57,9 @@ public class MessageFormat {
     private String webhookAvatarUrl;
     private String webhookName;
 
+    // Message expiration in seconds, 0 or negative disables it
+    private int messageExpiration;
+
     public boolean isAnyContent() {
         return content != null || authorName != null || authorUrl != null || authorImageUrl != null
                 || thumbnailUrl != null || title != null || titleUrl != null || description != null

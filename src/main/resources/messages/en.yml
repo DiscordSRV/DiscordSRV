@@ -197,8 +197,12 @@ DiscordChatChannelListCommandAllPlayersSeparator: ", "
 # Available placeholders for PlayerJoin messages:
 # %message%:        join message as seen in-game
 #
+# MessageExpiration: optional time in seconds until the sent message is automatically deleted by the bot. Set to 0 to disable.
+# Webhook messages are not affected.
+#
 MinecraftPlayerJoinMessage:
   Enabled: true
+  MessageExpiration: 0
   Webhook:
     Enable: false
     AvatarUrl: "%botavatarurl%"
@@ -228,6 +232,7 @@ MinecraftPlayerJoinMessage:
 #
 MinecraftPlayerFirstJoinMessage:
   Enabled: true
+  MessageExpiration: 0
   Webhook:
     Enable: false
     AvatarUrl: "%botavatarurl%"
@@ -257,6 +262,7 @@ MinecraftPlayerFirstJoinMessage:
 #
 MinecraftPlayerLeaveMessage:
   Enabled: true
+  MessageExpiration: 0
   Webhook:
     Enable: false
     AvatarUrl: "%botavatarurl%"
@@ -287,6 +293,7 @@ MinecraftPlayerLeaveMessage:
 #
 MinecraftPlayerDeathMessage:
   Enabled: true
+  MessageExpiration: 0
   Webhook:
     Enable: false
     AvatarUrl: "%botavatarurl%"
@@ -317,6 +324,7 @@ MinecraftPlayerDeathMessage:
 #
 MinecraftPlayerAchievementMessage:
   Enabled: true
+  MessageExpiration: 0
   Webhook:
     Enable: false
     AvatarUrl: "%botavatarurl%"

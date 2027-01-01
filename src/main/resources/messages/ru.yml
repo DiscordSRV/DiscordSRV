@@ -197,6 +197,7 @@ DiscordChatChannelListCommandAllPlayersSeparator: ", "
 #
 MinecraftPlayerJoinMessage:
   Enabled: true
+  MessageExpiration: 0
   Webhook:
     Enable: false
     AvatarUrl: "%botavatarurl%"
@@ -226,6 +227,7 @@ MinecraftPlayerJoinMessage:
 #
 MinecraftPlayerFirstJoinMessage:
   Enabled: true
+  MessageExpiration: 0
   Webhook:
     Enable: false
     AvatarUrl: "%botavatarurl%"
@@ -255,6 +257,7 @@ MinecraftPlayerFirstJoinMessage:
 #
 MinecraftPlayerLeaveMessage:
   Enabled: true
+  MessageExpiration: 0
   Webhook:
     Enable: false
     AvatarUrl: "%botavatarurl%"
@@ -285,6 +288,7 @@ MinecraftPlayerLeaveMessage:
 #
 MinecraftPlayerDeathMessage:
   Enabled: true
+  MessageExpiration: 0
   Webhook:
     Enable: false
     AvatarUrl: "%botavatarurl%"
@@ -316,6 +320,7 @@ MinecraftPlayerDeathMessage:
 #
 MinecraftPlayerAchievementMessage:
   Enabled: true
+  MessageExpiration: 0
   Webhook:
     Enable: false
     AvatarUrl: "%botavatarurl%"

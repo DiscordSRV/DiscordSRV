@@ -2027,7 +2027,7 @@ public class DiscordSRV extends JavaPlugin {
             WebhookUtil.deliverMessage(textChannel, webhookName, webhookAvatarUrl,
                     discordMessage.getContentRaw(), discordMessage.getEmbeds().stream().findFirst().orElse(null));
         } else {
-            DiscordUtil.queueMessage(textChannel, discordMessage, true);
+            queueMessage(textChannel, discordMessage, messageFormat.getMessageExpiration());
         }
     }
 
@@ -2087,6 +2087,19 @@ public class DiscordSRV extends JavaPlugin {
         if (messageFormat.isUseWebhooks()) {
             WebhookUtil.deliverMessage(textChannel, webhookName, webhookAvatarUrl,
                     discordMessage.getContentRaw(), discordMessage.getEmbeds().stream().findFirst().orElse(null));
+        } else {
+            queueMessage(textChannel, discordMessage, messageFormat.getMessageExpiration());
+        }
+    }
+
+    public static void queueMessage(TextChannel textChannel, Message discordMessage, int messageExpiration) {
+        if (messageExpiration > 0) {
+            DiscordUtil.queueMessage(textChannel, discordMessage, sentMessage ->
+                    sentMessage.delete()
+                            .delay(messageExpiration, TimeUnit.SECONDS)
+                            .queue(ignored -> {}, throwable -> DiscordSRV.debug(Debug.MINECRAFT_TO_DISCORD, "Failed to delete expired message: " + throwable.getMessage())),
+                    true
+            );
         } else {
             DiscordUtil.queueMessage(textChannel, discordMessage, true);
         }
