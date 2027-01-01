@@ -114,8 +114,16 @@ public class CommandLink {
                 .filter(entry -> entry.getValue().equals(player.getUniqueId()))
                 .forEach(match -> manager.getLinkingCodes().remove(match.getKey()));
 
-        if (manager.getDiscordId(player.getUniqueId()) != null) {
-            MessageUtil.sendMessage(sender, LangUtil.Message.ACCOUNT_ALREADY_LINKED.toString());
+        String existingDiscordId = manager.getDiscordId(player.getUniqueId());
+        if (existingDiscordId != null) {
+            User existingUser = DiscordUtil.getUserById(existingDiscordId);
+            String message = formatAlreadyLinkedMessage(
+                    LangUtil.Message.ACCOUNT_ALREADY_LINKED.toString(),
+                    existingDiscordId,
+                    existingUser != null ? existingUser.getName() : null
+            );
+            message = PlaceholderUtil.replacePlaceholders(message, player);
+            MessageUtil.sendMessage(sender, message);
         } else {
             String code = manager.generateCode(player.getUniqueId());
 
@@ -138,6 +146,12 @@ public class CommandLink {
 
             MessageUtil.sendMessage(sender, component);
         }
+    }
+
+    static String formatAlreadyLinkedMessage(String message, String discordId, String discordUsername) {
+        return message
+                .replace("%id%", discordId != null ? discordId : "")
+                .replace("%username%", discordUsername != null ? discordUsername : "");
     }
 
 }
