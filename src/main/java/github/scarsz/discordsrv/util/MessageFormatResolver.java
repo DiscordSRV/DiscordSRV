@@ -148,6 +148,8 @@ public class MessageFormatResolver {
             messageFormat.setContent(content.get());
         }
 
+        config.getOptionalInt(key + ".MessageExpiration").ifPresent(messageFormat::setMessageExpiration);
+
         return messageFormat.isAnyContent() ? messageFormat : null;
     }
 
