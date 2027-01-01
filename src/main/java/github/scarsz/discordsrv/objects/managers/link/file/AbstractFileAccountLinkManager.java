@@ -113,8 +113,9 @@ public abstract class AbstractFileAccountLinkManager extends AbstractAccountLink
         // strip the code to get rid of non-numeric characters
         linkCode = linkCode.replaceAll("[^0-9]", "");
 
-        if (linkingCodes.containsKey(linkCode)) {
-            link(discordId, linkingCodes.get(linkCode));
+        UUID codeOwner = codeGuard.findOwner(linkingCodes, linkCode, discordId);
+        if (codeOwner != null) {
+            link(discordId, codeOwner);
             linkingCodes.remove(linkCode);
 
             OfflinePlayer player = Bukkit.getOfflinePlayer(getUuid(discordId));

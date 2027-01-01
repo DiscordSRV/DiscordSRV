@@ -427,7 +427,7 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
         // strip the code to get rid of non-numeric characters
         code = code.replaceAll("[^0-9]", "");
 
-        UUID uuid = getLinkingCodes().get(code);
+        UUID uuid = codeGuard.findOwner(getLinkingCodes(), code, discordId);
         if (uuid != null) {
             link(discordId, uuid);
 

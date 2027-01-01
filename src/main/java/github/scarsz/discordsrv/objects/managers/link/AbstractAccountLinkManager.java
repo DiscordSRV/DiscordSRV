@@ -62,6 +62,8 @@ public abstract class AbstractAccountLinkManager implements AccountLinkManager {
         return codeString;
     }
 
+    protected final LinkCodeGuard codeGuard = new LinkCodeGuard();
+
     private final Set<String> nagged = new HashSet<>();
     protected void ensureOffThread(boolean single) {
         if (!Bukkit.isPrimaryThread()) return;
