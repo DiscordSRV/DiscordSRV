@@ -53,6 +53,8 @@
 #      - property == < > <= >= value etc
 #    Channel: <discordsrv channel name>
 #    IgnoreCancelled: true # only for event alerts
+#    Commands: # optional list of console commands to run when this alert fires
+#      - 'say {name} triggered this alert'
 #    Content: ""
 #    Webhook:
 #      Enabled: false
@@ -88,6 +90,8 @@ Alerts:
   #    Author:
   #      ImageUrl: "{embedavatarurl}"
   #      Name: "{name} caught a ${caught.itemStack.type.name()}!"
+  #  Commands:
+  #    - 'say {name} caught a fish'
 
   # Example config to send Matrix anti-cheat messages
   #- Trigger: me.rerere.matrix.api.events.PlayerViolationEvent
