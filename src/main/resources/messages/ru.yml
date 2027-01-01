@@ -28,6 +28,8 @@
 #                    пример: Notch
 # %userid%:         person's ID on Discord
 #                    example: 1081004946872352958
+# %linkedname%:     Minecraft name of the person's linked account, empty if not linked
+#                    example: Notch
 # %channelname%:    имя канала, из которого поступает сообщение
 #                    пример: server-chat
 # %reply%:          сообщение, отображаемое, когда сообщение является ответом на другое сообщение.

@@ -422,6 +422,7 @@ public class DiscordChatListener extends ListenerAdapter {
                 .replace("%name%", escape.apply(MessageUtil.strip(event.getMember() != null ? event.getMember().getEffectiveName() : event.getAuthor().getName())))
                 .replace("%username%", escape.apply(MessageUtil.strip(event.getAuthor().getName())))
                 .replace("%userid%", event.getAuthor().getId())
+                .replace("%linkedname%", linkedNamePlaceholder(authorPlayer, isLegacy))
                 .replace("%toprole%", escape.apply(DiscordUtil.getRoleName(!selectedRoles.isEmpty() ? selectedRoles.get(0) : null)))
                 .replace("%toproleinitial%", !selectedRoles.isEmpty() ? escape.apply(DiscordUtil.getRoleName(selectedRoles.get(0)).substring(0, 1)) : "")
                 .replace("%toprolealias%", getTopRoleAlias(!selectedRoles.isEmpty() ? selectedRoles.get(0) : null, DiscordSRV.getPlugin().getRoleAliases(), escape))
@@ -437,6 +438,20 @@ public class DiscordChatListener extends ListenerAdapter {
      */
     static Function<String, String> placeholderEscaper(boolean isLegacy) {
         return isLegacy ? str -> str : MessageUtil::escapeMiniTokens;
+    }
+
+    /**
+     * Resolves the Minecraft name of a linked account for the %linkedname% placeholder.
+     *
+     * @param linkedPlayer the linked player, or null if the Discord author isn't linked
+     * @param isLegacy whether the format is legacy
+     * @return the escaped Minecraft name, or an empty string if there is no known linked player name
+     */
+    static String linkedNamePlaceholder(OfflinePlayer linkedPlayer, boolean isLegacy) {
+        if (linkedPlayer == null) return "";
+        String name = PrettyUtil.beautifyUsername(linkedPlayer, "", false);
+        if (StringUtils.isBlank(name)) return "";
+        return placeholderEscaper(isLegacy).apply(MessageUtil.strip(name));
     }
 
     /**
